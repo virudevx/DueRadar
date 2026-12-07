@@ -205,16 +205,22 @@ st.markdown(
         background-color: #F4F7FA;
         border: 1px solid #D5DEE8;
         border-radius: 8px;
-        padding: 0.75rem 1rem;
+        padding: 0.75rem 0.75rem;
+        min-height: 110px;
     }
     div[data-testid="stMetricValue"] {
-        font-size: clamp(1.2rem, 1.6vw, 1.55rem);
+        font-size: clamp(1.2rem, 1.55vw, 1.5rem);
         white-space: normal;
         overflow-wrap: anywhere;
     }
-    div[data-testid="stMetricLabel"] p {
-        font-size: 0.85rem;
-        white-space: normal;
+    div[data-testid="stMetricLabel"],
+    div[data-testid="stMetricLabel"] div[data-testid="stMarkdownContainer"],
+    div[data-testid="stMetricLabel"] div.stMarkdownEllipsis,
+    div[data-testid="stMetricLabel"] div.stMarkdownEllipsis p {
+        font-size: 0.78rem;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: unset !important;
         line-height: 1.25;
     }
     </style>

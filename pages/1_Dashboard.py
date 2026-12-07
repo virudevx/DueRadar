@@ -56,7 +56,7 @@ st.caption(
 )
 
 totals = result.totals
-c1, c2, c3, c4 = st.columns(4)
+c1, c2, c3, c4 = st.columns(4, gap="small")
 with c1:
     st.metric(
         label="Total outstanding (₹)",
@@ -69,17 +69,16 @@ with c2:
     )
 with c3:
     st.metric(
-        label="Statutory interest accrued (₹)",
+        label="Statutory interest (₹)",
         value=format_inr(totals["interest"]),
-        help=f"Compounded monthly at 3 × RBI bank rate ({effective_rate_pct:.2f}% p.a.).",
     )
-    st.caption(f"at 3 × bank rate ({effective_rate_pct:.2f}% p.a. assumption)")
+    st.caption(f"accrued at 3 × bank rate ({effective_rate_pct:.2f}% p.a. assumption)")
 with c4:
     st.metric(
-        label="Buyers with 43B(h) exposure (count)",
+        label="43B(h) buyers (count)",
         value=f"{totals['exposed_buyers']}",
-        help="Buyers whose income-tax expense deduction is at risk if unpaid by 31 March.",
     )
+    st.caption("Buyers with 43B(h) tax exposure at risk")
 
 with st.expander("Engine assumptions & notices", expanded=False):
     for warning in result.warnings:
