@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from engine.constants import DISCLAIMER, RATE_MULTIPLIER, format_inr
+from engine.documents import WHATSAPP_MAX_CHARS, msefc_case_summary, reminder_text
 from engine.models import BuyerResult, EngineResult, Invoice, Settings
 
 st.title("Buyer Detail")
@@ -184,6 +185,49 @@ else:
         st.session_state["invoices"] = updated_invoices
         st.success(f"Recorded payment of {format_inr(pay_amount)} for {sel_inv_no} on {pay_date.isoformat()}.")
         st.rerun()
+
+st.subheader("Generate reminder")
+channel_choice = st.radio(
+    "Reminder channel",
+    options=["Email", "WhatsApp"],
+    horizontal=True,
+    key="reminder_channel_choice",
+)
+channel_key = "email" if channel_choice == "Email" else "whatsapp"
+draft_text = reminder_text(buyer, settings, channel_key)
+
+st.text_area(
+    f"Rendered {channel_choice} reminder (generated from engine figures)",
+    value=draft_text,
+    height=260 if channel_key == "email" else 220,
+    key=f"reminder_preview_{buyer.buyer_name}_{channel_key}_{len(draft_text)}",
+)
+if channel_key == "whatsapp":
+    st.caption(f"Length: {len(draft_text)} / {WHATSAPP_MAX_CHARS} characters")
+
+safe_buyer_slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in buyer.buyer_name).strip("_")
+st.download_button(
+    label=f"Download {channel_choice} reminder (.txt)",
+    data=draft_text.encode("utf-8"),
+    file_name=f"reminder_{safe_buyer_slug}_{channel_key}.txt",
+    mime="text/plain",
+)
+
+st.subheader("MSEFC case summary")
+summary_state_key = f"show_msefc_summary_{safe_buyer_slug}"
+if st.button("Generate MSEFC case summary", type="primary"):
+    st.session_state[summary_state_key] = True
+
+if st.session_state.get(summary_state_key):
+    summary_md = msefc_case_summary(buyer, settings)
+    st.download_button(
+        label="Download MSEFC case summary (.md)",
+        data=summary_md.encode("utf-8"),
+        file_name=f"msefc_summary_{safe_buyer_slug}.md",
+        mime="text/markdown",
+    )
+    with st.container(border=True):
+        st.markdown(summary_md)
 
 st.divider()
 st.caption(DISCLAIMER)
