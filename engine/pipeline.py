@@ -152,6 +152,11 @@ def run_all(invoices: list[Invoice], settings: Settings) -> EngineResult:
     for buyer_name, inv_list in grouped.items():
         inv_list_sorted = sorted(inv_list, key=lambda r: (r.statutory_due_date, r.invoice.invoice_no))
         gstin = next((r.invoice.buyer_gstin for r in inv_list_sorted if r.invoice.buyer_gstin), None)
+        buyer_email = next((r.invoice.buyer_email for r in inv_list_sorted if r.invoice.buyer_email), None)
+        buyer_whatsapp = next(
+            (r.invoice.buyer_whatsapp for r in inv_list_sorted if r.invoice.buyer_whatsapp),
+            None,
+        )
         outstanding = round(sum(r.outstanding for r in inv_list_sorted), 2)
         overdue_outstanding = round(
             sum(r.outstanding for r in inv_list_sorted if r.outstanding > 0 and r.overdue_days > 0),
@@ -169,6 +174,8 @@ def run_all(invoices: list[Invoice], settings: Settings) -> EngineResult:
             BuyerResult(
                 buyer_name=buyer_name,
                 buyer_gstin=gstin,
+                buyer_email=buyer_email,
+                buyer_whatsapp=buyer_whatsapp,
                 outstanding=outstanding,
                 overdue_outstanding=overdue_outstanding,
                 oldest_overdue_days=oldest_od,

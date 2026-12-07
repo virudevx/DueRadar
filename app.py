@@ -17,6 +17,7 @@ from services.loader import (
     apply_csv_to_state,
     load_sample_csv,
     load_sample_profile,
+    sync_buyer_contacts_from_invoices,
 )
 
 DEFAULT_DEMO_AS_OF = date(2026, 12, 8)
@@ -53,6 +54,8 @@ def init_and_sync_state() -> None:
         st.session_state["invoices"] = []
     if "result" not in st.session_state:
         st.session_state["result"] = None
+    if "buyer_contacts" not in st.session_state:
+        st.session_state["buyer_contacts"] = {}
 
     invoices: list[Invoice] = st.session_state["invoices"]
     settings: Settings = st.session_state["settings"]
@@ -81,6 +84,7 @@ def load_sample_into_session() -> None:
     st.session_state["data_source"] = "sample"
     if invoices:
         st.session_state["selected_buyer"] = None
+    sync_buyer_contacts_from_invoices(st.session_state, invoices)
     init_and_sync_state()
 
 
@@ -152,6 +156,9 @@ def render_home() -> None:
         else:
             st.success(msg)
 
+        for warn in summary.get("warnings") or []:
+            st.warning(warn)
+
         if rejections:
             rej_df = pd.DataFrame(rejections)
             st.dataframe(rej_df, use_container_width=True, hide_index=True)
@@ -176,7 +183,7 @@ def render_home() -> None:
         st.markdown(
             """
 - **Required columns:** `invoice_no`, `buyer_name`, `invoice_date`, `amount`
-- **Optional columns:** `buyer_gstin`, `acceptance_date`, `written_agreement` (`Y`/`N`), `agreed_credit_days`, `paid_amount`, `payment_date`
+- **Optional columns:** `buyer_gstin`, `buyer_email`, `buyer_whatsapp`, `acceptance_date`, `written_agreement` (`Y`/`N`), `agreed_credit_days`, `paid_amount`, `payment_date`
 - **Accepted dates:** `YYYY-MM-DD` or `DD/MM/YYYY`
 - **Limits:** max `2 MB`, max `2,000` rows; duplicate `invoice_no` for the same buyer is rejected.
             """

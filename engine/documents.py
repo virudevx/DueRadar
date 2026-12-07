@@ -284,7 +284,172 @@ def _build_whatsapp_reminder(buyer_result: BuyerResult, settings: Settings, stg:
     if len(candidate) < WHATSAPP_MAX_CHARS:
         return candidate
 
-    return candidate[: WHATSAPP_MAX_CHARS - 3].rstrip() + "..."
+    return compact_whatsapp_reminder(buyer_result, settings)
+
+
+def compact_whatsapp_reminder(buyer_result: BuyerResult, settings: Settings) -> str:
+    """Build a compact (<900 char) WhatsApp summary without cutting amounts or sentences."""
+    stg = _effective_stage(buyer_result, settings)
+    invoices = sorted(
+        _open_invoices(buyer_result),
+        key=lambda ir: (-ir.overdue_days, -ir.outstanding, ir.invoice.invoice_no),
+    )
+    total_claim = round(buyer_result.outstanding + buyer_result.interest_total, 2)
+    as_of_str = settings.as_of_date.isoformat()
+
+    if stg == 0:
+        header = f"Hi {buyer_result.buyer_name}, update from {settings.supplier_name} ({as_of_str}):"
+        footer = f"Principal: {format_inr(buyer_result.outstanding)}. Please schedule payment by due dates."
+    elif stg == 1:
+        header = f"Hi {buyer_result.buyer_name}, gentle reminder from {settings.supplier_name} ({as_of_str}):"
+        footer = f"Total due: {format_inr(buyer_result.outstanding)}. Please share remittance details."
+    elif stg == 2:
+        header = f"{buyer_result.buyer_name} — Firm notice from {settings.supplier_name} ({as_of_str}):"
+        footer = (
+            f"Sec 16 interest accruing: {format_inr(buyer_result.interest_total)}. "
+            f"Total claim: {format_inr(total_claim)} (Prin {format_inr(buyer_result.outstanding)}). Pay within 7 days."
+        )
+    elif stg == 3:
+        header = f"{buyer_result.buyer_name} — FINAL NOTICE from {settings.supplier_name} ({as_of_str}):"
+        exp_note = (
+            f" Sec 43B(h) ({', '.join(buyer_result.exposure_fy_labels)}) at risk if unpaid by 31 Mar."
+            if buyer_result.exposure_active
+            else ""
+        )
+        footer = (
+            f"Prin {format_inr(buyer_result.outstanding)}, Sec 16 Int {format_inr(buyer_result.interest_total)}, "
+            f"Total claim {format_inr(total_claim)}.{exp_note} Settle urgently."
+        )
+    else:
+        header = f"{buyer_result.buyer_name} — MSEFC PRE-FILING NOTICE from {settings.supplier_name} ({as_of_str}):"
+        footer = (
+            f"Prin {format_inr(buyer_result.outstanding)}, Int {format_inr(buyer_result.interest_total)}, "
+            f"Total {format_inr(total_claim)}. If unpaid in 7 days, we will file with MSEFC on MSME Samadhaan "
+            f"({MSEFC_DECISION_DAYS}d decision; {APPEAL_DEPOSIT_PCT}% appeal deposit)."
+        )
+
+    disclaimer_short = "Info only, not legal/tax advice."
+    include_int = stg >= 2
+
+    # Try adding top key invoices one by one while staying strictly < 900 chars.
+    for max_items in range(min(len(invoices), 4), 0, -1):
+        shown = invoices[:max_items]
+        extra = len(invoices) - max_items
+        inv_lines = _whatsapp_invoice_lines(shown, include_interest=include_int, compact_dates=True)
+        if extra > 0:
+            inv_lines.append(f"+ {extra} more invoice(s) (see downloadable statement).")
+        candidate = "\n".join([header, *inv_lines, footer, disclaimer_short])
+        if len(candidate) < WHATSAPP_MAX_CHARS:
+            return candidate
+
+    summary_line = f"{len(invoices)} open invoice(s) listed in full statement."
+    candidate = "\n".join([header, summary_line, footer, disclaimer_short])
+    if len(candidate) < WHATSAPP_MAX_CHARS:
+        return candidate
+    return "\n".join([header, summary_line, footer])
+
+
+def compact_email_reminder(buyer_result: BuyerResult, settings: Settings) -> str:
+    """Build a compact email draft (<7,000 URL chars) preserving totals, key invoices, and deadline."""
+    stg = _effective_stage(buyer_result, settings)
+    invoices = sorted(
+        _open_invoices(buyer_result),
+        key=lambda ir: (-ir.overdue_days, -ir.outstanding, ir.invoice.invoice_no),
+    )
+    total_claim = round(buyer_result.outstanding + buyer_result.interest_total, 2)
+    as_of_str = settings.as_of_date.isoformat()
+    key_invs = invoices[:5]
+    remaining = len(invoices) - len(key_invs)
+
+    lines = [
+        f"Dear {buyer_result.buyer_name} Accounts Team,",
+        "",
+        f"Summary of overdue/open dues to {settings.supplier_name} as of {as_of_str} ({len(invoices)} invoice(s)):",
+    ]
+    for ir in key_invs:
+        if stg >= 2:
+            lines.append(
+                f"- {ir.invoice.invoice_no} (Due {ir.statutory_due_date.isoformat()}): "
+                f"Principal {format_inr(ir.outstanding)}, Interest {format_inr(ir.interest_accrued)}"
+            )
+        else:
+            lines.append(
+                f"- {ir.invoice.invoice_no} (Due {ir.statutory_due_date.isoformat()}): "
+                f"Principal {format_inr(ir.outstanding)}"
+            )
+    if remaining > 0:
+        lines.append(f"... plus {remaining} additional invoice(s) in the downloadable full statement.")
+
+    lines.append("")
+    lines.append(f"Total Principal Outstanding: {format_inr(buyer_result.outstanding)}")
+    if stg >= 2:
+        lines.append(f"Section 16 Statutory Interest Accrued: {format_inr(buyer_result.interest_total)}")
+        lines.append(f"Total Claim: {format_inr(total_claim)}")
+
+    if stg == 0:
+        lines.append("Action: Kindly schedule payment ahead of the statutory due dates above.")
+    elif stg == 1:
+        lines.append("Action: Gentle reminder — please share remittance details at your earliest convenience.")
+    elif stg == 2:
+        lines.append("Action: Please clear overdue principal and Section 16 statutory interest within 7 days.")
+    elif stg == 3:
+        exp_note = (
+            f" Under Section 43B(h), deduction for {', '.join(buyer_result.exposure_fy_labels)} is at risk if unpaid by 31 March."
+            if buyer_result.exposure_active
+            else ""
+        )
+        lines.append(f"Action: Final notice — please settle immediately.{exp_note}")
+    else:
+        lines.append(
+            f"Action: Pre-filing notice — unless paid within 7 days, we will file with the MSE Facilitation Council "
+            f"via MSME Samadhaan ({MSEFC_DECISION_DAYS}-day decision; {APPEAL_DEPOSIT_PCT}% appeal deposit)."
+        )
+
+    lines.extend(["", f"Regards,\n{settings.supplier_name}", "", DISCLAIMER])
+    return "\n".join(lines)
+
+
+def reminder_subject(buyer_result: BuyerResult, settings: Settings) -> str:
+    """Generate a deterministic email subject line from the buyer's recovery stage."""
+    stg = _effective_stage(buyer_result, settings)
+    open_invs = _open_invoices(buyer_result)
+    count = len(open_invs)
+    total_claim = round(buyer_result.outstanding + buyer_result.interest_total, 2)
+
+    if stg == 0:
+        return "No email action recommended"
+
+    if stg == 1:
+        if count > 3:
+            return (
+                f"Payment reminder: {count} outstanding invoices worth "
+                f"{format_inr(buyer_result.outstanding)}"
+            )
+        inv_list = ", ".join(ir.invoice.invoice_no for ir in open_invs)
+        return f"Payment reminder: Invoice {inv_list}"
+
+    if stg == 2:
+        if count > 3:
+            return (
+                f"Payment follow-up: {count} outstanding invoices worth "
+                f"{format_inr(buyer_result.outstanding)}"
+            )
+        return f"Payment follow-up: Outstanding invoices worth {format_inr(buyer_result.outstanding)}"
+
+    if stg == 3:
+        if count > 3:
+            return (
+                f"Final payment reminder: {count} invoices "
+                f"({format_inr(total_claim)} total claim)"
+            )
+        return f"Final payment reminder: {format_inr(total_claim)} outstanding"
+
+    if count > 3:
+        return (
+            f"Pre-filing notice: {count} invoices ({format_inr(buyer_result.outstanding)}) "
+            f"due to {settings.supplier_name}"
+        )
+    return f"Pre-filing notice: Outstanding payment due to {settings.supplier_name}"
 
 
 def reminder_text(

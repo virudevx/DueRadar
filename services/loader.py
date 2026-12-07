@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from engine.constants import MAX_FILE_MB, MAX_ROWS
 from engine.models import Invoice
+from services.deep_links import normalise_whatsapp_number, validate_email
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE_CSV_PATH = DATA_DIR / "sample_invoices.csv"
@@ -28,6 +29,8 @@ REQUIRED_COLUMNS: tuple[str, ...] = (
 
 OPTIONAL_COLUMNS: tuple[str, ...] = (
     "buyer_gstin",
+    "buyer_email",
+    "buyer_whatsapp",
     "acceptance_date",
     "written_agreement",
     "agreed_credit_days",
@@ -124,6 +127,7 @@ def validate_rows(
 
     invoices: list[Invoice] = []
     rejections: list[dict[str, Any]] = []
+    warnings: list[str] = []
     seen_keys: set[tuple[str, str]] = set()
 
     for idx, row_data in enumerate(normalized_rows):
@@ -251,11 +255,34 @@ def validate_rows(
             add_err("buyer_unresponsive", raw_unresp, str(exc))
             continue
 
+        raw_email = row_data.get("buyer_email", "").strip()
+        buyer_email: Optional[str] = None
+        if raw_email:
+            email_ok, email_or_err = validate_email(raw_email)
+            if email_ok:
+                buyer_email = email_or_err
+            else:
+                warnings.append(
+                    f"Row {row_num} ({norm_buyer}): ignored invalid buyer_email '{raw_email}' — {email_or_err}"
+                )
+
+        raw_whatsapp = row_data.get("buyer_whatsapp", "").strip()
+        buyer_whatsapp: Optional[str] = None
+        if raw_whatsapp:
+            try:
+                buyer_whatsapp = normalise_whatsapp_number(raw_whatsapp)
+            except ValueError as exc:
+                warnings.append(
+                    f"Row {row_num} ({norm_buyer}): ignored invalid buyer_whatsapp '{raw_whatsapp}' — {exc}"
+                )
+
         try:
             invoice = Invoice(
                 invoice_no=raw_inv_no,
                 buyer_name=norm_buyer,
                 buyer_gstin=gstin_clean,
+                buyer_email=buyer_email,
+                buyer_whatsapp=buyer_whatsapp,
                 invoice_date=inv_date,  # type: ignore[arg-type]
                 acceptance_date=acc_date,
                 amount=amount,
@@ -278,6 +305,7 @@ def validate_rows(
         "total_rows": len(normalized_rows),
         "imported": len(invoices),
         "rejected": len(rejections),
+        "warnings": warnings,
     }
     return invoices, rejections, summary
 
@@ -375,6 +403,21 @@ def load_sample_profile() -> dict[str, Any]:
     }
 
 
+def sync_buyer_contacts_from_invoices(
+    state: MutableMapping[str, Any],
+    invoices: list[Invoice],
+) -> None:
+    """Populate session-only buyer_contacts mapping from valid CSV contact fields."""
+    contacts: dict[str, dict[str, str]] = {}
+    for inv in invoices:
+        entry = contacts.setdefault(inv.buyer_name, {"email": "", "whatsapp": ""})
+        if inv.buyer_email and not entry["email"]:
+            entry["email"] = inv.buyer_email
+        if inv.buyer_whatsapp and not entry["whatsapp"]:
+            entry["whatsapp"] = inv.buyer_whatsapp
+    state["buyer_contacts"] = contacts
+
+
 def apply_csv_to_state(
     state: MutableMapping[str, Any],
     file_bytes: bytes,
@@ -393,5 +436,6 @@ def apply_csv_to_state(
     if invoices:
         state["invoices"] = invoices
         state["selected_buyer"] = None
+        sync_buyer_contacts_from_invoices(state, invoices)
         return True
     return False

@@ -15,6 +15,8 @@ class Invoice(BaseModel):
     invoice_no: str
     buyer_name: str
     buyer_gstin: Optional[str] = None
+    buyer_email: Optional[str] = None
+    buyer_whatsapp: Optional[str] = None
     invoice_date: date
     acceptance_date: Optional[date] = None
     acceptance_assumed: bool = False
@@ -168,6 +170,8 @@ class BuyerResult(BaseModel):
 
     buyer_name: str
     buyer_gstin: Optional[str] = None
+    buyer_email: Optional[str] = None
+    buyer_whatsapp: Optional[str] = None
     outstanding: float
     overdue_outstanding: float = 0.0
     oldest_overdue_days: int

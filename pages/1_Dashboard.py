@@ -5,7 +5,11 @@ import streamlit as st
 
 from engine.constants import DISCLAIMER, RATE_MULTIPLIER, format_inr
 from engine.models import EngineResult, Settings
-from services.loader import apply_csv_to_state, load_sample_csv
+from services.loader import (
+    apply_csv_to_state,
+    load_sample_csv,
+    sync_buyer_contacts_from_invoices,
+)
 
 st.title("Recovery Dashboard")
 
@@ -42,6 +46,7 @@ if result is None or not result.buyers:
             st.session_state["upload_summary"] = summary
             st.session_state["data_source"] = "sample"
             st.session_state["selected_buyer"] = None
+            sync_buyer_contacts_from_invoices(st.session_state, invoices)
             st.rerun()
 
     st.divider()

@@ -4,8 +4,23 @@ import pandas as pd
 import streamlit as st
 
 from engine.constants import DISCLAIMER, RATE_MULTIPLIER, format_inr
-from engine.documents import WHATSAPP_MAX_CHARS, msefc_case_summary, reminder_text
+from engine.documents import (
+    WHATSAPP_MAX_CHARS,
+    compact_email_reminder,
+    compact_whatsapp_reminder,
+    msefc_case_summary,
+    reminder_subject,
+    reminder_text,
+)
 from engine.models import BuyerResult, EngineResult, Invoice, Settings
+from services.deep_links import (
+    GMAIL_MAX_URL_LENGTH,
+    build_gmail_compose_url,
+    build_whatsapp_url,
+    normalise_whatsapp_number,
+    validate_email,
+    validate_external_draft,
+)
 
 st.title("Buyer Detail")
 
@@ -186,32 +201,240 @@ else:
         st.success(f"Recorded payment of {format_inr(pay_amount)} for {sel_inv_no} on {pay_date.isoformat()}.")
         st.rerun()
 
-st.subheader("Generate reminder")
-channel_choice = st.radio(
-    "Reminder channel",
-    options=["Email", "WhatsApp"],
-    horizontal=True,
-    key="reminder_channel_choice",
-)
-channel_key = "email" if channel_choice == "Email" else "whatsapp"
-draft_text = reminder_text(buyer, settings, channel_key)
-
-st.text_area(
-    f"Rendered {channel_choice} reminder (generated from engine figures)",
-    value=draft_text,
-    height=260 if channel_key == "email" else 220,
-    key=f"reminder_preview_{buyer.buyer_name}_{channel_key}_{len(draft_text)}",
-)
-if channel_key == "whatsapp":
-    st.caption(f"Length: {len(draft_text)} / {WHATSAPP_MAX_CHARS} characters")
+st.subheader("Send the reminder")
 
 safe_buyer_slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in buyer.buyer_name).strip("_")
-st.download_button(
-    label=f"Download {channel_choice} reminder (.txt)",
-    data=draft_text.encode("utf-8"),
-    file_name=f"reminder_{safe_buyer_slug}_{channel_key}.txt",
-    mime="text/plain",
+buyer_contacts = st.session_state.setdefault("buyer_contacts", {})
+contact_entry = buyer_contacts.setdefault(
+    buyer.buyer_name,
+    {"email": buyer.buyer_email or "", "whatsapp": buyer.buyer_whatsapp or ""},
 )
+if not contact_entry.get("email") and buyer.buyer_email:
+    contact_entry["email"] = buyer.buyer_email
+if not contact_entry.get("whatsapp") and buyer.buyer_whatsapp:
+    contact_entry["whatsapp"] = buyer.buyer_whatsapp
+
+engine_sig = st.session_state.get("_engine_hash") or "init"
+draft_sig_key = f"draft_sig_{safe_buyer_slug}"
+email_subj_key = f"email_subj_{safe_buyer_slug}"
+email_body_key = f"email_body_{safe_buyer_slug}"
+wa_body_key = f"wa_body_{safe_buyer_slug}"
+
+if st.session_state.get(draft_sig_key) != engine_sig:
+    st.session_state[email_subj_key] = reminder_subject(buyer, settings)
+    st.session_state[email_body_key] = reminder_text(buyer, settings, "email")
+    st.session_state[wa_body_key] = reminder_text(buyer, settings, "whatsapp")
+    st.session_state[draft_sig_key] = engine_sig
+
+tab_email, tab_wa = st.tabs(["Email", "WhatsApp"])
+
+with tab_email:
+    email_input_key = f"buyer_email_input_{safe_buyer_slug}"
+    if email_input_key not in st.session_state:
+        st.session_state[email_input_key] = contact_entry.get("email", "")
+
+    raw_email = st.text_input(
+        "Buyer email address",
+        key=email_input_key,
+        placeholder="accounts@buyer.in",
+    )
+    email_ok, email_or_err = validate_email(raw_email)
+    if email_ok:
+        contact_entry["email"] = email_or_err
+    elif not raw_email:
+        contact_entry["email"] = ""
+    else:
+        st.error(email_or_err)
+
+    if st.button("Regenerate draft", key=f"regen_email_{safe_buyer_slug}"):
+        st.session_state[email_subj_key] = reminder_subject(buyer, settings)
+        st.session_state[email_body_key] = reminder_text(buyer, settings, "email")
+        st.rerun()
+
+    subject_val = st.text_input("Email subject", key=email_subj_key)
+    email_body_val = st.text_area(
+        "Email body (editable; generated from engine figures)",
+        key=email_body_key,
+        height=260,
+    )
+
+    with st.expander("Copy subject / message & download fallback"):
+        st.caption("Subject (click copy icon on the right):")
+        st.code(subject_val, language=None)
+        st.caption("Email body (click copy icon on the right):")
+        st.code(email_body_val, language=None)
+        st.download_button(
+            label="Download Email reminder (.txt)",
+            data=f"Subject: {subject_val}\n\n{email_body_val}".encode("utf-8"),
+            file_name=f"reminder_{safe_buyer_slug}_email.txt",
+            mime="text/plain",
+            key=f"dl_email_{safe_buyer_slug}",
+        )
+
+    email_errors = validate_external_draft("email", raw_email, subject_val, email_body_val)
+    if raw_email.strip() and not subject_val.strip():
+        st.error("Email subject cannot be empty.")
+    if raw_email.strip() and not email_body_val.strip():
+        st.error("Email body cannot be empty.")
+
+    gmail_url = ""
+    if not email_errors:
+        gmail_url = build_gmail_compose_url(email_or_err, subject_val, email_body_val)
+        if len(gmail_url) > GMAIL_MAX_URL_LENGTH:
+            st.warning(
+                "The full email draft exceeds 7,000 URL characters for reliable browser transfer. "
+                "Open in Gmail will pass a compact summary containing all key totals and deadlines; "
+                "use Copy or Download above for the full draft."
+            )
+            compact_body = compact_email_reminder(buyer, settings)
+            gmail_url = build_gmail_compose_url(email_or_err, subject_val, compact_body)
+
+    reviewed_email = st.checkbox(
+        "I reviewed the recipient, amounts and dates.",
+        key=f"review_email_{safe_buyer_slug}",
+    )
+
+    if not email_errors and reviewed_email and gmail_url:
+        st.link_button(
+            "Open in Gmail",
+            gmail_url,
+            type="primary",
+            use_container_width=True,
+        )
+    else:
+        st.button(
+            "Open in Gmail",
+            disabled=True,
+            use_container_width=True,
+            key=f"disabled_gmail_{safe_buyer_slug}",
+        )
+    st.caption("DuesRadar opens a prefilled Gmail draft. It does not send the email.")
+
+    with st.expander("Gmail limitations & how this works"):
+        st.markdown(
+            """
+- You must already be signed in to Gmail in your browser (Gmail may prompt you to choose an account).
+- Browser popup/link security settings govern new-tab opening; clicking **Open in Gmail** uses an explicit link button.
+- Very long URLs are shortened via a compact fallback above while preserving all totals and deadlines.
+- DuesRadar cannot confirm whether the email was sent and never changes invoice or reminder status automatically.
+            """
+        )
+
+with tab_wa:
+    cc_options = {
+        "+91 (India)": "91",
+        "+1 (US / Canada)": "1",
+        "+44 (UK)": "44",
+        "+971 (UAE)": "971",
+        "+65 (Singapore)": "65",
+        "Other (include country code in number)": "",
+    }
+    cc_label = st.selectbox(
+        "Country code",
+        options=list(cc_options.keys()),
+        index=0,
+        key=f"wa_cc_{safe_buyer_slug}",
+    )
+    selected_cc = cc_options[cc_label]
+
+    wa_input_key = f"buyer_wa_input_{safe_buyer_slug}"
+    if wa_input_key not in st.session_state:
+        st.session_state[wa_input_key] = contact_entry.get("whatsapp", "")
+
+    raw_wa = st.text_input(
+        "Buyer WhatsApp number (enter the buyer's number, not your own)",
+        key=wa_input_key,
+        placeholder="98765 43210",
+    )
+
+    norm_wa = ""
+    wa_num_error = ""
+    if not raw_wa:
+        contact_entry["whatsapp"] = ""
+    elif raw_wa.strip() or "\n" in raw_wa or "\r" in raw_wa:
+        try:
+            norm_wa = normalise_whatsapp_number(raw_wa, country_code=selected_cc)
+            contact_entry["whatsapp"] = norm_wa
+            st.caption(f"Normalised number: `+{norm_wa}` (`https://wa.me/{norm_wa}`)")
+        except ValueError as exc:
+            wa_num_error = str(exc)
+            st.error(wa_num_error)
+
+    c_regen, c_compact = st.columns(2)
+    with c_regen:
+        if st.button("Regenerate message", key=f"regen_wa_{safe_buyer_slug}", use_container_width=True):
+            st.session_state[wa_body_key] = reminder_text(buyer, settings, "whatsapp")
+            st.rerun()
+    with c_compact:
+        if st.button("Use compact summary (<900 chars)", key=f"compact_wa_{safe_buyer_slug}", use_container_width=True):
+            st.session_state[wa_body_key] = compact_whatsapp_reminder(buyer, settings)
+            st.rerun()
+
+    wa_body_val = st.text_area(
+        "WhatsApp message (editable; target under 900 characters)",
+        key=wa_body_key,
+        height=220,
+    )
+    st.caption(f"Length: {len(wa_body_val)} / {WHATSAPP_MAX_CHARS} characters")
+
+    if len(wa_body_val) > WHATSAPP_MAX_CHARS:
+        st.warning(
+            f"WhatsApp message exceeds {WHATSAPP_MAX_CHARS} characters ({len(wa_body_val)}). "
+            "Click 'Use compact summary (<900 chars)' or shorten the draft before opening WhatsApp."
+        )
+    elif raw_wa.strip() and not wa_body_val.strip():
+        st.error("WhatsApp message cannot be empty.")
+
+    with st.expander("Copy message & download fallback"):
+        st.caption("WhatsApp message (click copy icon on the right):")
+        st.code(wa_body_val, language=None)
+        st.download_button(
+            label="Download WhatsApp reminder (.txt)",
+            data=wa_body_val.encode("utf-8"),
+            file_name=f"reminder_{safe_buyer_slug}_whatsapp.txt",
+            mime="text/plain",
+            key=f"dl_wa_{safe_buyer_slug}",
+        )
+
+    wa_errors = validate_external_draft(
+        "whatsapp",
+        raw_wa,
+        None,
+        wa_body_val,
+        country_code=selected_cc,
+    )
+
+    reviewed_wa = st.checkbox(
+        "I reviewed the buyer's number, amounts and dates.",
+        key=f"review_wa_{safe_buyer_slug}",
+    )
+
+    if not wa_errors and norm_wa and reviewed_wa:
+        wa_url = build_whatsapp_url(norm_wa, wa_body_val)
+        st.link_button(
+            "Open in WhatsApp",
+            wa_url,
+            type="primary",
+            use_container_width=True,
+        )
+    else:
+        st.button(
+            "Open in WhatsApp",
+            disabled=True,
+            use_container_width=True,
+            key=f"disabled_wa_{safe_buyer_slug}",
+        )
+    st.caption("DuesRadar opens a prefilled WhatsApp message. It does not send it.")
+
+    with st.expander("WhatsApp limitations & how this works"):
+        st.markdown(
+            """
+- The number must belong to an active WhatsApp account; DuesRadar cannot verify registration on WhatsApp.
+- WhatsApp Web or desktop may prompt you to sign in or link a device before displaying the chat.
+- DuesRadar cannot confirm whether a message was sent, delivered, or read; opening this deep link does not use the WhatsApp Business API.
+- If WhatsApp fails to open on your device, copy or download the message above and paste it manually.
+            """
+        )
 
 st.subheader("MSEFC case summary")
 summary_state_key = f"show_msefc_summary_{safe_buyer_slug}"
