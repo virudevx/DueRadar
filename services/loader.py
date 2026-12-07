@@ -2,6 +2,7 @@
 
 import csv
 from datetime import date, datetime
+from functools import lru_cache
 import hashlib
 import io
 import json
@@ -118,12 +119,16 @@ def validate_rows(
             }
             for col in missing_cols
         ]
-        return [], rejections, {
-            "total_rows": len(normalized_rows),
-            "imported": 0,
-            "rejected": len(rejections),
-            "error": f"Missing required column(s): {', '.join(missing_cols)}",
-        }
+        return (
+            [],
+            rejections,
+            {
+                "total_rows": len(normalized_rows),
+                "imported": 0,
+                "rejected": len(rejections),
+                "error": f"Missing required column(s): {', '.join(missing_cols)}",
+            },
+        )
 
     invoices: list[Invoice] = []
     rejections: list[dict[str, Any]] = []
@@ -133,10 +138,10 @@ def validate_rows(
     for idx, row_data in enumerate(normalized_rows):
         row_num = start_row_num + idx
 
-        def add_err(col: str, val: Any, msg: str) -> None:
+        def add_err(col: str, val: Any, msg: str, current_row: int = row_num) -> None:
             rejections.append(
                 {
-                    "row": row_num,
+                    "row": current_row,
                     "column": col,
                     "value": str(val),
                     "message": msg,
@@ -360,12 +365,16 @@ def load_csv(file_bytes: bytes) -> tuple[list[Invoice], list[dict[str, Any]], di
                     "value": f">{MAX_ROWS} rows",
                     "message": msg,
                 }
-                return [], [rejection], {
-                    "total_rows": data_rows,
-                    "imported": 0,
-                    "rejected": 1,
-                    "error": msg,
-                }
+                return (
+                    [],
+                    [rejection],
+                    {
+                        "total_rows": data_rows,
+                        "imported": 0,
+                        "rejected": 1,
+                        "error": msg,
+                    },
+                )
 
         if data_rows == 0:
             msg = "Uploaded CSV contains headers only and zero invoice rows."
@@ -385,13 +394,33 @@ def load_csv(file_bytes: bytes) -> tuple[list[Invoice], list[dict[str, Any]], di
     return validate_rows(records, start_row_num=2)
 
 
+@lru_cache(maxsize=2)
+def _read_sample_csv_bytes() -> bytes:
+    """Read bundled sample_invoices.csv bytes once per process."""
+    return SAMPLE_CSV_PATH.read_bytes()
+
+
 def load_sample_csv() -> tuple[list[Invoice], list[dict[str, Any]], dict[str, Any]]:
     """Load and validate the bundled sample_invoices.csv dataset."""
-    return load_csv(SAMPLE_CSV_PATH.read_bytes())
+    try:
+        return load_csv(_read_sample_csv_bytes())
+    except OSError as exc:
+        msg = f"Could not read sample CSV file: {exc}"
+        return (
+            [],
+            [{"row": 0, "column": "file", "value": "", "message": msg}],
+            {
+                "total_rows": 0,
+                "imported": 0,
+                "rejected": 1,
+                "error": msg,
+            },
+        )
 
 
-def load_sample_profile() -> dict[str, Any]:
-    """Load the bundled sample_profile.json metadata."""
+@lru_cache(maxsize=2)
+def _load_sample_profile_cached() -> dict[str, Any]:
+    """Read bundled sample_profile.json once per process."""
     if SAMPLE_PROFILE_PATH.exists():
         return json.loads(SAMPLE_PROFILE_PATH.read_text(encoding="utf-8"))
     return {
@@ -401,6 +430,39 @@ def load_sample_profile() -> dict[str, Any]:
         "udyam_registered": True,
         "udyam_no": "UDYAM-MH-00-0000000",
     }
+
+
+def load_sample_profile() -> dict[str, Any]:
+    """Return a copy of the bundled sample_profile.json metadata."""
+    try:
+        return dict(_load_sample_profile_cached())
+    except (OSError, json.JSONDecodeError):
+        return {
+            "supplier_name": "Patil Precision Works",
+            "classification": "Small",
+            "is_trader": False,
+            "udyam_registered": True,
+            "udyam_no": "UDYAM-MH-00-0000000",
+        }
+
+
+def sanitize_csv_cell(value: Any) -> str:
+    """Neutralize spreadsheet formula injection characters (=, +, -, @, tab, CR) on CSV export."""
+    text = "" if value is None else str(value)
+    stripped = text.lstrip(" ")
+    if text and (
+        text[0] in ("=", "+", "-", "@", "\t", "\r") or (stripped and stripped[0] in ("=", "+", "-", "@"))
+    ):
+        return "'" + text
+    return text
+
+
+def rejections_to_safe_csv_bytes(rejections: list[dict[str, Any]]) -> bytes:
+    """Serialize rejection rows to CSV bytes with formula-injection neutralization."""
+    if not rejections:
+        return b"row,column,value,message\n"
+    safe_rows = [{k: sanitize_csv_cell(v) for k, v in row.items()} for row in rejections]
+    return pd.DataFrame(safe_rows).to_csv(index=False).encode("utf-8")
 
 
 def sync_buyer_contacts_from_invoices(

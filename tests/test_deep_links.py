@@ -159,7 +159,7 @@ def test_whatsapp_url_encoding_https_and_host() -> None:
     assert parsed.netloc == "wa.me"
     assert parsed.path == "/919876543210"
     assert parsed.query.startswith("text=")
-    assert unquote(parsed.query[len("text="):]) == msg
+    assert unquote(parsed.query[len("text=") :]) == msg
 
 
 def test_whatsapp_empty_and_over_limit_handling() -> None:

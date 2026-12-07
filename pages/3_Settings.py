@@ -29,7 +29,7 @@ col1, col2 = st.columns(2, gap="large")
 
 with col1:
     with st.container(border=True):
-        st.subheader("Calculation parameters")
+        st.header("Calculation parameters")
         as_of_date = st.date_input(
             "As-of date",
             value=current.as_of_date,
@@ -56,7 +56,7 @@ with col1:
 
 with col2:
     with st.container(border=True):
-        st.subheader("Supplier profile (Udyam / 43B(h) eligibility)")
+        st.header("Supplier profile (Udyam / 43B(h) eligibility)")
         supplier_name = st.text_input(
             "Supplier name",
             value=current.supplier_name,

@@ -22,9 +22,7 @@ def exposure(
 
     if outstanding is None:
         effective_paid = (
-            invoice.paid_amount
-            if (invoice.payment_date is None or as_of >= invoice.payment_date)
-            else 0.0
+            invoice.paid_amount if (invoice.payment_date is None or as_of >= invoice.payment_date) else 0.0
         )
         unpaid = round(max(0.0, invoice.amount - effective_paid), 2)
     else:
@@ -46,9 +44,7 @@ def exposure(
         )
 
     if settings.supplier_is_trader:
-        reasons.append(
-            "Section 43B(h) does not apply to traders (covers manufacturers and service providers)."
-        )
+        reasons.append("Section 43B(h) does not apply to traders (covers manufacturers and service providers).")
         return ExposureResult(
             exposed=False,
             amount=0.0,
@@ -58,9 +54,7 @@ def exposure(
         )
 
     if not settings.udyam_registered:
-        reasons.append(
-            "Section 43B(h) exposure requires valid Udyam registration."
-        )
+        reasons.append("Section 43B(h) exposure requires valid Udyam registration.")
         return ExposureResult(
             exposed=False,
             amount=0.0,

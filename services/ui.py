@@ -80,6 +80,10 @@ h1, h2, h3, h4 {
     letter-spacing: -0.02em;
     color: #F5F7FA !important;
 }
+h2 {
+    font-size: 1.35rem !important;
+    font-weight: 700 !important;
+}
 button[kind="primary"],
 [data-testid="stBaseButton-primary"],
 [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"],
@@ -445,6 +449,22 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-size: 0.8rem;
     color: #9AA4B5;
 }
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[role="tab"]:focus-visible,
+summary:focus-visible {
+    outline: 2px solid #C8F31D !important;
+    outline-offset: 2px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}
 </style>"""
 
 
@@ -479,10 +499,7 @@ def stage_pill_html(stage: int, label: str) -> str:
     """Return an escaped HTML pill badge colored by recovery stage 0..4."""
     bg, fg, border = STAGE_STYLES.get(stage, STAGE_STYLES[0])
     text = html.escape(f"Stage {stage} — {label}")
-    return (
-        f'<span class="dr-pill" style="background:{bg};color:{fg};border:1px solid {border}40;">'
-        f"{text}</span>"
-    )
+    return f'<span class="dr-pill" style="background:{bg};color:{fg};border:1px solid {border}40;">{text}</span>'
 
 
 def exposure_pill_html(active: bool, text: str = "") -> str:
@@ -503,7 +520,7 @@ def priority_ring_card_html(score: float) -> str:
         f'<div class="dr-card-dark" style="flex-direction:row;align-items:center;justify-content:space-between;gap:12px;">'
         f'<div><div class="dr-kpi-label">Priority score (0–100)</div>'
         f'<div class="dr-kpi-value">{clamped:.1f}</div></div>'
-        f'<svg viewBox="0 0 64 64" width="58" height="58" style="transform:rotate(-90deg);flex-shrink:0;">'
+        f'<svg role="img" aria-label="Priority score {clamped:.1f} out of 100" viewBox="0 0 64 64" width="58" height="58" style="transform:rotate(-90deg);flex-shrink:0;">'
         f'<circle cx="32" cy="32" r="26" fill="none" stroke="#202738" stroke-width="6"></circle>'
         f'<circle cx="32" cy="32" r="26" fill="none" stroke="{ring_color}" stroke-width="6" '
         f'stroke-dasharray="{filled:.1f} {circumference:.1f}" stroke-linecap="round"></circle>'

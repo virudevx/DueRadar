@@ -49,9 +49,7 @@ def recommended_action(
             f"because buyer paid on {recent_pay.isoformat()} (within the last {RECENT_PAYMENT_SOFTEN_DAYS} days)."
         )
 
-    stage_2_plus = [
-        inv for inv in buyer_result.invoices if inv.outstanding > 0 and inv.stage >= 2
-    ]
+    stage_2_plus = [inv for inv in buyer_result.invoices if inv.outstanding > 0 and inv.stage >= 2]
     consolidate = len(stage_2_plus) >= 3
     if consolidate:
         reasons.append(
@@ -136,9 +134,7 @@ def recommended_action(
 
     # Stage 4
     if settings.udyam_registered:
-        reasons.append(
-            "Stage 4 overdue (>90 days or unresponsive) with valid Udyam registration."
-        )
+        reasons.append("Stage 4 overdue (>90 days or unresponsive) with valid Udyam registration.")
         detail = (
             f"Prepare MSEFC reference on Samadhaan; expected decision within {MSEFC_DECISION_DAYS} days; "
             f"buyer must deposit {APPEAL_DEPOSIT_PCT}% of any award to appeal."
@@ -154,9 +150,7 @@ def recommended_action(
             reasons,
         )
 
-    reasons.append(
-        "Stage 4 overdue (>90 days or unresponsive), but supplier is not Udyam-registered."
-    )
+    reasons.append("Stage 4 overdue (>90 days or unresponsive), but supplier is not Udyam-registered.")
     return (
         "Register on Udyam first",
         "Register on Udyam first; MSEFC filing requires valid Udyam registration. "

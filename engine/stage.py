@@ -8,15 +8,13 @@ def stage(overdue_days: int, buyer_unresponsive: bool = False) -> tuple[int, str
     if buyer_unresponsive:
         return (
             4,
-            f"Buyer flagged unresponsive ({overdue_days} days overdue); "
-            f"Stage 4 ({STAGE_LABELS[4]}).",
+            f"Buyer flagged unresponsive ({overdue_days} days overdue); Stage 4 ({STAGE_LABELS[4]}).",
         )
 
     if overdue_days >= STAGE_THRESHOLDS[4]:
         return (
             4,
-            f"{overdue_days} days overdue (>= {STAGE_THRESHOLDS[4]} days); "
-            f"Stage 4 ({STAGE_LABELS[4]}).",
+            f"{overdue_days} days overdue (>= {STAGE_THRESHOLDS[4]} days); Stage 4 ({STAGE_LABELS[4]}).",
         )
     if overdue_days >= STAGE_THRESHOLDS[3]:
         return (

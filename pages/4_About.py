@@ -1,7 +1,5 @@
 """About DuesRadar — Neo-Fintech stat tiles, legal basis, data handling, and disclaimer."""
 
-import html
-
 import streamlit as st
 
 from engine.constants import (
@@ -27,10 +25,10 @@ st.html(
 st.html(
     f'<section class="dr-kpi-grid-4">'
     f'<article class="dr-card-periwinkle">'
-    f'<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#111111;opacity:0.85;">Payment window</div>'
+    f'<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#05070B;">Payment window</div>'
     f'<div style="margin-top:0.5rem;">'
-    f'<div style="font-size:2.4rem;font-weight:800;line-height:1;color:#111111;">{DAYS_STATUTORY} days</div>'
-    f'<div style="font-size:0.84rem;margin-top:0.45rem;color:#111111;">Statutory payment window (Sections 15/16 MSMED Act 2006)</div>'
+    f'<div style="font-size:2.4rem;font-weight:800;line-height:1;color:#05070B;">{DAYS_STATUTORY} days</div>'
+    f'<div style="font-size:0.84rem;margin-top:0.45rem;color:#05070B;">Statutory payment window (Sections 15/16 MSMED Act 2006)</div>'
     f"</div></article>"
     f'<article class="dr-card-hero">'
     f'<div class="dr-kpi-label">Interest rate</div>'
@@ -74,11 +72,11 @@ with st.expander("2. Calculation method & documented assumptions", expanded=True
     )
     st.html(
         f'<div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:0.5rem;border-top:1px solid #232A3B;">'
-        f'{stage_pill_html(0, "Not due (0 days)")}'
-        f'{stage_pill_html(1, "Just due (1–15 days)")}'
-        f'{stage_pill_html(2, "Overdue (16–45 days)")}'
-        f'{stage_pill_html(3, "Seriously overdue (46–90 days)")}'
-        f'{stage_pill_html(4, "Escalate (>= 91 days or unresponsive)")}'
+        f"{stage_pill_html(0, 'Not due (0 days)')}"
+        f"{stage_pill_html(1, 'Just due (1–15 days)')}"
+        f"{stage_pill_html(2, 'Overdue (16–45 days)')}"
+        f"{stage_pill_html(3, 'Seriously overdue (46–90 days)')}"
+        f"{stage_pill_html(4, 'Escalate (>= 91 days or unresponsive)')}"
         f"</div>"
     )
 

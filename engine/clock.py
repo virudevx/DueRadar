@@ -22,11 +22,7 @@ def agreed_due_date(invoice: Invoice) -> date:
     """Return the Section 43B(h) deadline: min(agreed, 45) if agreement else +15 days."""
     acc = acceptance_date_for(invoice)
     if invoice.written_agreement:
-        credit_days = (
-            invoice.agreed_credit_days
-            if invoice.agreed_credit_days is not None
-            else DAYS_STATUTORY
-        )
+        credit_days = invoice.agreed_credit_days if invoice.agreed_credit_days is not None else DAYS_STATUTORY
         capped = min(credit_days, DAYS_STATUTORY)
         return acc + timedelta(days=capped)
     return acc + timedelta(days=DAYS_NO_AGREEMENT)
@@ -34,11 +30,7 @@ def agreed_due_date(invoice: Invoice) -> date:
 
 def overdue_days(due_or_invoice: Union[Invoice, date], as_of: date) -> int:
     """Return overdue days beyond the statutory due date (0 if not yet due)."""
-    stat_due = (
-        statutory_due_date(due_or_invoice)
-        if isinstance(due_or_invoice, Invoice)
-        else due_or_invoice
-    )
+    stat_due = statutory_due_date(due_or_invoice) if isinstance(due_or_invoice, Invoice) else due_or_invoice
     return max(0, (as_of - stat_due).days)
 
 

@@ -1,11 +1,16 @@
 # Secrets and environment
 .env
 .env.*
+!.env.example
 .streamlit/secrets.toml
 
-# Virtual environments
+# Virtual environments & Node/build artifacts
 venv/
 .venv/
+node_modules/
+.next/
+dist/
+build/
 
 # Python caches and artifacts
 __pycache__/
@@ -14,6 +19,19 @@ __pycache__/
 *.pyd
 .pytest_cache/
 .coverage
+htmlcov/
+
+# Large media, datasets, and model binaries
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.zip
+*.pkl
+*.pt
+*.pth
+*.onnx
+*.safetensors
 
 # OS / Editor
 .DS_Store

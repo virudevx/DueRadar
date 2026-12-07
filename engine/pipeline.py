@@ -48,18 +48,14 @@ def _evaluate_invoice(invoice: Invoice, settings: Settings) -> InvoiceResult:
             )
         else:
             reasons.append(
-                f"Written agreement ({invoice.agreed_credit_days} days); "
-                f"43B(h) deadline {agr_due.isoformat()}."
+                f"Written agreement ({invoice.agreed_credit_days} days); 43B(h) deadline {agr_due.isoformat()}."
             )
     else:
         reasons.append(
             f"No written agreement; 43B(h) deadline is {DAYS_NO_AGREEMENT} days from acceptance ({agr_due.isoformat()})."
         )
 
-    payment_applied = (
-        invoice.paid_amount > 0
-        and (invoice.payment_date is None or as_of >= invoice.payment_date)
-    )
+    payment_applied = invoice.paid_amount > 0 and (invoice.payment_date is None or as_of >= invoice.payment_date)
     effective_paid = round(invoice.paid_amount, 2) if payment_applied else 0.0
     outstanding = round(max(0.0, invoice.amount - effective_paid), 2)
 
@@ -67,28 +63,20 @@ def _evaluate_invoice(invoice: Invoice, settings: Settings) -> InvoiceResult:
 
     if effective_paid == 0:
         od_days = overdue_days(stat_due, as_of)
-        interest_accrued, schedule = compute_interest(
-            invoice.amount, interest_start, as_of, settings.bank_rate
-        )
+        interest_accrued, schedule = compute_interest(invoice.amount, interest_start, as_of, settings.bank_rate)
     elif outstanding == 0:
         # Fully paid: overdue count for open collection is 0, while interest accrues up to payment_date.
         od_days = 0
         end_date = min(as_of, invoice.payment_date) if invoice.payment_date else as_of
-        interest_accrued, schedule = compute_interest(
-            invoice.amount, interest_start, end_date, settings.bank_rate
-        )
+        interest_accrued, schedule = compute_interest(invoice.amount, interest_start, end_date, settings.bank_rate)
     else:
         # Partial payment: pre-payment balance on original amount, post-payment balance on outstanding.
         od_days = overdue_days(stat_due, as_of)
         pay_dt = invoice.payment_date
         if pay_dt is None or pay_dt <= stat_due:
-            interest_accrued, schedule = compute_interest(
-                outstanding, interest_start, as_of, settings.bank_rate
-            )
+            interest_accrued, schedule = compute_interest(outstanding, interest_start, as_of, settings.bank_rate)
         else:
-            seg1_int, seg1_sched = compute_interest(
-                invoice.amount, interest_start, pay_dt, settings.bank_rate
-            )
+            seg1_int, seg1_sched = compute_interest(invoice.amount, interest_start, pay_dt, settings.bank_rate)
             seg2_int, seg2_sched = compute_interest(
                 outstanding, pay_dt + timedelta(days=1), as_of, settings.bank_rate
             )

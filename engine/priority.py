@@ -22,17 +22,11 @@ def priority(buyer_results: list[BuyerResult]) -> list[BuyerResult]:
     scored: list[BuyerResult] = []
     for buyer in buyer_results:
         out_pts = (
-            PRIORITY_WEIGHT_OUTSTANDING * (buyer.outstanding / max_outstanding)
-            if max_outstanding > 0
-            else 0.0
+            PRIORITY_WEIGHT_OUTSTANDING * (buyer.outstanding / max_outstanding) if max_outstanding > 0 else 0.0
         )
         capped_days = min(buyer.oldest_overdue_days, OVERDUE_CAP_DAYS)
         ov_pts = PRIORITY_WEIGHT_OVERDUE * (capped_days / OVERDUE_CAP_DAYS)
-        int_pts = (
-            PRIORITY_WEIGHT_INTEREST * (buyer.interest_total / total_interest)
-            if total_interest > 0
-            else 0.0
-        )
+        int_pts = PRIORITY_WEIGHT_INTEREST * (buyer.interest_total / total_interest) if total_interest > 0 else 0.0
         exp_pts = PRIORITY_WEIGHT_EXPOSURE if buyer.exposure_active else 0.0
 
         total_score = round(min(100.0, out_pts + ov_pts + int_pts + exp_pts), 1)
@@ -46,14 +40,10 @@ def priority(buyer_results: list[BuyerResult]) -> list[BuyerResult]:
         reasons: list[str] = []
         if max_outstanding > 0 and buyer.outstanding == max_outstanding:
             reasons.append(
-                f"Largest outstanding ({format_inr(buyer.outstanding)}; "
-                f"{breakdown['outstanding']}/40 pts)."
+                f"Largest outstanding ({format_inr(buyer.outstanding)}; {breakdown['outstanding']}/40 pts)."
             )
         else:
-            reasons.append(
-                f"Outstanding {format_inr(buyer.outstanding)} "
-                f"({breakdown['outstanding']}/40 pts)."
-            )
+            reasons.append(f"Outstanding {format_inr(buyer.outstanding)} ({breakdown['outstanding']}/40 pts).")
 
         if buyer.oldest_overdue_days > 0:
             reasons.append(
@@ -74,9 +64,7 @@ def priority(buyer_results: list[BuyerResult]) -> list[BuyerResult]:
 
         if buyer.exposure_active:
             fy_text = ", ".join(buyer.exposure_fy_labels) if buyer.exposure_fy_labels else "current FY"
-            reasons.append(
-                f"Buyer's 43B(h) deduction at risk for {fy_text} (10.0/10 bonus pts)."
-            )
+            reasons.append(f"Buyer's 43B(h) deduction at risk for {fy_text} (10.0/10 bonus pts).")
         else:
             reasons.append("No active Section 43B(h) exposure (0.0/10 pts).")
 

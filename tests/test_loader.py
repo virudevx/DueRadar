@@ -53,10 +53,10 @@ def test_bad_date_negative_amount_paid_gt_amount_and_duplicate_rejected() -> Non
         [
             "invoice_no,buyer_name,invoice_date,amount,paid_amount,payment_date",
             "INV-1,  acme   motors ,01/10/2026,100000,0,",  # valid DD/MM/YYYY + whitespace buyer_name
-            "INV-2,Acme Motors,2026/10/01,100000,0,",       # bad date format
-            "INV-3,Acme Motors,2026-10-01,-5000,0,",        # negative amount
+            "INV-2,Acme Motors,2026/10/01,100000,0,",  # bad date format
+            "INV-3,Acme Motors,2026-10-01,-5000,0,",  # negative amount
             "INV-4,Acme Motors,2026-10-01,10000,15000,2026-10-05",  # paid > amount
-            "INV-1,ACME MOTORS,2026-10-02,50000,0,",        # duplicate invoice_no for same buyer
+            "INV-1,ACME MOTORS,2026-10-02,50000,0,",  # duplicate invoice_no for same buyer
         ]
     ).encode("utf-8")
 

@@ -12,8 +12,8 @@ from services.loader import load_sample_csv
 def _buyer_for_stage(target_stage: int) -> tuple:
     # Reference invoice date adjusted to produce exact target stage as of 2026-12-08
     days_ago_map = {
-        1: 50,   # 5 days overdue
-        2: 75,   # 30 days overdue
+        1: 50,  # 5 days overdue
+        2: 75,  # 30 days overdue
         3: 115,  # 70 days overdue
         4: 150,  # 105 days overdue
     }

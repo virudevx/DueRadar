@@ -1,6 +1,7 @@
 """Dashboard page — Neo-Fintech KPI bento row, ranked buyer ledger, and bar chart."""
 
 import html
+import math
 
 import altair as alt
 import pandas as pd
@@ -15,13 +16,15 @@ from services.loader import (
 )
 from services.ui import (
     banner_html,
-    exposure_pill_html,
     format_styled_exposure_cell,
     format_styled_stage_cell,
     render_footer,
     stage_pill_html,
     status_chips_html,
 )
+
+MOBILE_PAGE_SIZE = 15
+CHART_MAX_BUYERS = 15
 
 st.title("Recovery Dashboard")
 
@@ -44,7 +47,8 @@ if result is None or not result.buyers:
                 key="dashboard_uploader",
             )
             if uploaded is not None:
-                loaded = apply_csv_to_state(st.session_state, uploaded.getvalue(), uploaded.name)
+                with st.spinner("Validating CSV and running recovery engine..."):
+                    loaded = apply_csv_to_state(st.session_state, uploaded.getvalue(), uploaded.name)
                 if loaded:
                     st.rerun()
                 summary = st.session_state.get("upload_summary") or {}
@@ -61,8 +65,9 @@ if result is None or not result.buyers:
         with st.container(border=True):
             st.markdown("**Try with sample dataset**")
             st.caption("18 realistic invoices across 6 buyers for Patil Precision Works")
-            if st.button("Load sample data →", type="primary", use_container_width=True):
-                invoices, rejections, summary = load_sample_csv()
+            if st.button("Load sample data →", type="primary", width="stretch"):
+                with st.spinner("Loading sample dataset..."):
+                    invoices, rejections, summary = load_sample_csv()
                 st.session_state["invoices"] = invoices
                 st.session_state["upload_rejections"] = rejections
                 st.session_state["upload_summary"] = summary
@@ -86,11 +91,7 @@ st.html(
 )
 
 totals = result.totals
-overdue_pct = (
-    (totals["overdue"] / totals["outstanding"] * 100.0)
-    if totals["outstanding"] > 0
-    else 0.0
-)
+overdue_pct = (totals["overdue"] / totals["outstanding"] * 100.0) if totals["outstanding"] > 0 else 0.0
 alert_dot = (
     '<span style="width:10px;height:10px;border-radius:9999px;background:#E11D48;display:inline-block;"></span>'
     if totals["exposed_buyers"] > 0
@@ -129,15 +130,33 @@ with st.expander("Engine assumptions & notices", expanded=False):
 
 hdr_left, hdr_right = st.columns([3, 1])
 with hdr_left:
-    st.subheader("Buyer recovery ledger (ranked by priority)")
+    st.header("Buyer recovery ledger (ranked by priority)")
 with hdr_right:
     st.html(
         '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.85rem;">Sorted by priority score desc</div>'
     )
 
-# Mobile stacked buyer cards (shown at <= 767px width via CSS)
+# Mobile stacked buyer cards (paginated for large buyer lists)
+total_buyers = len(result.buyers)
+mobile_slice = result.buyers
+mobile_offset = 0
+if total_buyers > MOBILE_PAGE_SIZE:
+    total_pages = math.ceil(total_buyers / MOBILE_PAGE_SIZE)
+    page_num = int(
+        st.number_input(
+            f"Ledger mobile cards page (1–{total_pages})",
+            min_value=1,
+            max_value=total_pages,
+            value=1,
+            step=1,
+            key="dashboard_mobile_page",
+        )
+    )
+    mobile_offset = (page_num - 1) * MOBILE_PAGE_SIZE
+    mobile_slice = result.buyers[mobile_offset : mobile_offset + MOBILE_PAGE_SIZE]
+
 mobile_cards_html: list[str] = ['<div class="dr-mobile-only">']
-for idx, b in enumerate(result.buyers, start=1):
+for idx, b in enumerate(mobile_slice, start=mobile_offset + 1):
     border_style = "rgba(225,29,72,0.45)" if b.highest_stage >= 4 else "#232A3B"
     exp_word = "Yes" if b.exposure_active else "No"
     mobile_cards_html.append(
@@ -173,7 +192,7 @@ styled_ledger = ledger_df.style.map(format_styled_stage_cell, subset=["Stage"]).
 
 st.dataframe(
     styled_ledger,
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
     column_config={
         "Outstanding (₹)": st.column_config.NumberColumn("Outstanding (₹)", format="₹%,.2f"),
@@ -200,29 +219,37 @@ with st.container(border=True):
             label_visibility="collapsed",
         )
     with btn_col:
-        if st.button("Open Buyer Detail →", type="primary", use_container_width=True):
+        if st.button("Open Buyer Detail →", type="primary", width="stretch"):
             st.session_state["selected_buyer"] = chosen_buyer
             st.switch_page("pages/2_Buyer_Detail.py")
 
 with st.container(border=True):
     c_title, c_sub = st.columns([3, 1])
     with c_title:
-        st.subheader("Outstanding principal by buyer (₹)")
+        st.header("Outstanding principal by buyer (₹)")
     with c_sub:
         st.html(
             '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.65rem;">Highest exposure highlighted</div>'
         )
 
-    max_outstanding = max((b.outstanding for b in result.buyers), default=0.0)
+    chart_buyers = sorted(result.buyers, key=lambda b: -b.outstanding)[:CHART_MAX_BUYERS]
+    if len(result.buyers) > CHART_MAX_BUYERS:
+        st.caption(f"Showing top {CHART_MAX_BUYERS} of {len(result.buyers)} buyers by outstanding principal.")
+
+    max_outstanding = max((b.outstanding for b in chart_buyers), default=0.0)
     chart_df = pd.DataFrame(
         [
             {
                 "Buyer": b.buyer_name,
                 "Outstanding (₹)": b.outstanding,
                 "OutstandingLabel": format_inr(b.outstanding),
-                "Highlight": "Top exposure" if (max_outstanding > 0 and b.outstanding == max_outstanding) else "Other buyers",
+                "Highlight": (
+                    "Top exposure"
+                    if (max_outstanding > 0 and b.outstanding == max_outstanding)
+                    else "Other buyers"
+                ),
             }
-            for b in result.buyers
+            for b in chart_buyers
         ]
     )
     bar_chart = (
@@ -232,11 +259,22 @@ with st.container(border=True):
             x=alt.X(
                 "Buyer:N",
                 sort="-y",
-                axis=alt.Axis(labelColor="#9AA4B5", labelAngle=-15, title=None, tickColor="#232A3B", domainColor="#232A3B"),
+                axis=alt.Axis(
+                    labelColor="#9AA4B5",
+                    labelAngle=-15,
+                    title=None,
+                    tickColor="#232A3B",
+                    domainColor="#232A3B",
+                ),
             ),
             y=alt.Y(
                 "Outstanding (₹):Q",
-                axis=alt.Axis(labelColor="#9AA4B5", gridColor="#232A3B", title=None, domainColor="#232A3B"),
+                axis=alt.Axis(
+                    labelColor="#9AA4B5",
+                    gridColor="#232A3B",
+                    title=None,
+                    domainColor="#232A3B",
+                ),
             ),
             color=alt.Color(
                 "Highlight:N",
@@ -255,6 +293,6 @@ with st.container(border=True):
         .configure_view(strokeWidth=0, fill="#131824")
         .configure(background="#131824")
     )
-    st.altair_chart(bar_chart, use_container_width=True)
+    st.altair_chart(bar_chart, width="stretch")
 
 render_footer()

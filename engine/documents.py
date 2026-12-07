@@ -76,25 +76,16 @@ def _whatsapp_invoice_lines(
     lines: list[str] = []
     for ir in invoices:
         inv_dt = (
-            ir.invoice.invoice_date.strftime("%d/%m")
-            if compact_dates
-            else ir.invoice.invoice_date.isoformat()
+            ir.invoice.invoice_date.strftime("%d/%m") if compact_dates else ir.invoice.invoice_date.isoformat()
         )
-        due_dt = (
-            ir.statutory_due_date.strftime("%d/%m")
-            if compact_dates
-            else ir.statutory_due_date.isoformat()
-        )
+        due_dt = ir.statutory_due_date.strftime("%d/%m") if compact_dates else ir.statutory_due_date.isoformat()
         if include_interest:
             lines.append(
                 f"- {ir.invoice.invoice_no} ({inv_dt}, due {due_dt}): "
                 f"Bal {format_inr(ir.outstanding)}, Int {format_inr(ir.interest_accrued)}"
             )
         else:
-            lines.append(
-                f"- {ir.invoice.invoice_no} ({inv_dt}, due {due_dt}): "
-                f"Bal {format_inr(ir.outstanding)}"
-            )
+            lines.append(f"- {ir.invoice.invoice_no} ({inv_dt}, due {due_dt}): Bal {format_inr(ir.outstanding)}")
     return lines
 
 
@@ -229,10 +220,14 @@ def _build_whatsapp_reminder(buyer_result: BuyerResult, settings: Settings, stg:
             _whatsapp_invoice_lines(invoices, include_interest=include_int, compact_dates=compact_dates)
         )
         if stg == 0:
-            header = f"Hi {buyer_result.buyer_name}, account update from {settings.supplier_name} (as of {as_of_str}):"
+            header = (
+                f"Hi {buyer_result.buyer_name}, account update from {settings.supplier_name} (as of {as_of_str}):"
+            )
             footer = f"Total: {format_inr(buyer_result.outstanding)}. Kindly schedule payment by due dates."
         elif stg == 1:
-            header = f"Hi {buyer_result.buyer_name}, gentle reminder from {settings.supplier_name} (as of {as_of_str}):"
+            header = (
+                f"Hi {buyer_result.buyer_name}, gentle reminder from {settings.supplier_name} (as of {as_of_str}):"
+            )
             footer = f"Total due: {format_inr(buyer_result.outstanding)}. Please share payment update."
         elif stg == 2:
             header = f"{buyer_result.buyer_name} — Firm notice from {settings.supplier_name} ({as_of_str}):"
@@ -255,7 +250,9 @@ def _build_whatsapp_reminder(buyer_result: BuyerResult, settings: Settings, stg:
                 f"Total claim: {format_inr(total_claim)}. Please settle urgently."
             )
         else:
-            header = f"{buyer_result.buyer_name} — MSEFC PRE-FILING NOTICE from {settings.supplier_name} ({as_of_str}):"
+            header = (
+                f"{buyer_result.buyer_name} — MSEFC PRE-FILING NOTICE from {settings.supplier_name} ({as_of_str}):"
+            )
             exp_note = ""
             if buyer_result.exposure_active:
                 fy_list = ", ".join(buyer_result.exposure_fy_labels)
@@ -321,7 +318,9 @@ def compact_whatsapp_reminder(buyer_result: BuyerResult, settings: Settings) -> 
             f"Total claim {format_inr(total_claim)}.{exp_note} Settle urgently."
         )
     else:
-        header = f"{buyer_result.buyer_name} — MSEFC PRE-FILING NOTICE from {settings.supplier_name} ({as_of_str}):"
+        header = (
+            f"{buyer_result.buyer_name} — MSEFC PRE-FILING NOTICE from {settings.supplier_name} ({as_of_str}):"
+        )
         footer = (
             f"Prin {format_inr(buyer_result.outstanding)}, Int {format_inr(buyer_result.interest_total)}, "
             f"Total {format_inr(total_claim)}. If unpaid in 7 days, we will file with MSEFC on MSME Samadhaan "
@@ -421,27 +420,18 @@ def reminder_subject(buyer_result: BuyerResult, settings: Settings) -> str:
 
     if stg == 1:
         if count > 3:
-            return (
-                f"Payment reminder: {count} outstanding invoices worth "
-                f"{format_inr(buyer_result.outstanding)}"
-            )
+            return f"Payment reminder: {count} outstanding invoices worth {format_inr(buyer_result.outstanding)}"
         inv_list = ", ".join(ir.invoice.invoice_no for ir in open_invs)
         return f"Payment reminder: Invoice {inv_list}"
 
     if stg == 2:
         if count > 3:
-            return (
-                f"Payment follow-up: {count} outstanding invoices worth "
-                f"{format_inr(buyer_result.outstanding)}"
-            )
+            return f"Payment follow-up: {count} outstanding invoices worth {format_inr(buyer_result.outstanding)}"
         return f"Payment follow-up: Outstanding invoices worth {format_inr(buyer_result.outstanding)}"
 
     if stg == 3:
         if count > 3:
-            return (
-                f"Final payment reminder: {count} invoices "
-                f"({format_inr(total_claim)} total claim)"
-            )
+            return f"Final payment reminder: {count} invoices ({format_inr(total_claim)} total claim)"
         return f"Final payment reminder: {format_inr(total_claim)} outstanding"
 
     if count > 3:
@@ -522,9 +512,7 @@ def msefc_case_summary(buyer_result: BuyerResult, settings: Settings) -> str:
         )
 
     open_invs = [ir for ir in buyer_result.invoices if ir.outstanding > 0]
-    oldest_due: Optional[date] = (
-        min((ir.statutory_due_date for ir in open_invs), default=None)
-    )
+    oldest_due: Optional[date] = min((ir.statutory_due_date for ir in open_invs), default=None)
     facts_sentences = [
         f"1. Between {min(ir.invoice.invoice_date for ir in buyer_result.invoices).isoformat()} and "
         f"{max(ir.invoice.invoice_date for ir in buyer_result.invoices).isoformat()}, Claimant "

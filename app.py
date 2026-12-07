@@ -16,6 +16,7 @@ from services.loader import (
     apply_csv_to_state,
     load_sample_csv,
     load_sample_profile,
+    rejections_to_safe_csv_bytes,
     sync_buyer_contacts_from_invoices,
 )
 from services.ui import (
@@ -76,28 +77,37 @@ def init_and_sync_state() -> None:
     input_hash = hashlib.sha256((invoices_json + "|" + settings_json).encode("utf-8")).hexdigest()
 
     if st.session_state.get("_engine_hash") != input_hash or st.session_state["result"] is None:
-        raw_result = _cached_run_all(input_hash, invoices_json, settings_json)
-        st.session_state["result"] = EngineResult.model_validate(raw_result)
-        st.session_state["_engine_hash"] = input_hash
+        try:
+            raw_result = _cached_run_all(input_hash, invoices_json, settings_json)
+            st.session_state["result"] = EngineResult.model_validate(raw_result)
+            st.session_state["_engine_hash"] = input_hash
+        except Exception:
+            st.session_state["result"] = None
+            st.session_state["_engine_hash"] = None
+            st.session_state["engine_error"] = (
+                "Unable to evaluate the loaded invoices. Please check your data or reset to sample defaults."
+            )
 
 
 def load_sample_into_session() -> None:
     """Load data/sample_invoices.csv via services.loader and sync state."""
-    invoices, rejections, summary = load_sample_csv()
-    st.session_state["invoices"] = invoices
-    st.session_state["upload_rejections"] = rejections
-    st.session_state["upload_summary"] = summary
-    st.session_state["data_source"] = "sample"
-    if invoices:
-        st.session_state["selected_buyer"] = None
-    sync_buyer_contacts_from_invoices(st.session_state, invoices)
-    init_and_sync_state()
+    with st.spinner("Loading sample dataset and computing statutory clocks..."):
+        invoices, rejections, summary = load_sample_csv()
+        st.session_state["invoices"] = invoices
+        st.session_state["upload_rejections"] = rejections
+        st.session_state["upload_summary"] = summary
+        st.session_state["data_source"] = "sample"
+        if invoices:
+            st.session_state["selected_buyer"] = None
+        sync_buyer_contacts_from_invoices(st.session_state, invoices)
+        init_and_sync_state()
 
 
 def handle_csv_bytes(file_bytes: bytes, source_name: str) -> None:
     """Validate uploaded CSV bytes via services.loader and store in session."""
-    if apply_csv_to_state(st.session_state, file_bytes, source_name):
-        init_and_sync_state()
+    with st.spinner("Validating CSV and running recovery engine..."):
+        if apply_csv_to_state(st.session_state, file_bytes, source_name):
+            init_and_sync_state()
 
 
 def render_home() -> None:
@@ -123,11 +133,24 @@ def render_home() -> None:
         )
     )
 
+    if not st.session_state.get("invoices"):
+        st.html(
+            banner_html(
+                "30-second tour: 1) Click Load sample data → 2) Inspect the top-priority buyer → "
+                "3) Adjust As-of date or bank rate in Settings, or draft a Gmail/WhatsApp notice.",
+                kind="info",
+                title="First time here?",
+            )
+        )
+
+    if st.session_state.get("engine_error"):
+        st.html(banner_html(st.session_state.pop("engine_error"), kind="error"))
+
     col_upload, col_sample = st.columns(2, gap="medium")
 
     with col_upload:
         with st.container(border=True):
-            st.subheader("Upload invoices CSV")
+            st.header("Upload invoices CSV")
             st.caption("CSV only · max 2 MB · up to 2,000 rows")
             uploaded = st.file_uploader(
                 "Choose a CSV file (max 2 MB, 2,000 rows)",
@@ -146,12 +169,12 @@ def render_home() -> None:
             st.html(
                 '<div style="background:linear-gradient(135deg,#7EE8B0 0%,#C8F31D 60%,#C8F31D 100%);border-radius:16px;padding:1.35rem;color:#0A0D14;margin-bottom:0.85rem;">'
                 '<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;opacity:0.8;">Instant demo ledger</div>'
-                '<div style="font-size:1.55rem;font-weight:800;letter-spacing:-0.02em;margin:0.25rem 0 0.4rem 0;color:#0A0D14;">Try with sample dataset</div>'
+                '<h2 style="font-size:1.55rem !important;font-weight:800 !important;letter-spacing:-0.02em;margin:0.25rem 0 0.4rem 0;color:#0A0D14 !important;">Try with sample dataset</h2>'
                 '<div style="font-size:0.92rem;line-height:1.45;color:rgba(10,13,20,0.88);">'
                 "Load 18 realistic invoices across 6 buyers for Patil Precision Works (Pune Udyam Small manufacturer)."
                 "</div></div>"
             )
-            if st.button("Load sample data →", type="primary", use_container_width=True):
+            if st.button("Load sample data →", type="primary", width="stretch"):
                 load_sample_into_session()
                 st.switch_page("pages/1_Dashboard.py")
 
@@ -174,10 +197,10 @@ def render_home() -> None:
         if rejections:
             rej_df = pd.DataFrame(rejections)
             with st.expander(f"Rejected rows ({len(rejections)})", expanded=True):
-                st.dataframe(rej_df, use_container_width=True, hide_index=True)
+                st.dataframe(rej_df, width="stretch", hide_index=True)
                 st.download_button(
                     label="Download rejection list (CSV)",
-                    data=rej_df.to_csv(index=False).encode("utf-8"),
+                    data=rejections_to_safe_csv_bytes(rejections),
                     file_name="duesradar_rejections.csv",
                     mime="text/csv",
                 )
@@ -197,7 +220,7 @@ def render_home() -> None:
                     f"Statutory interest {format_inr(result.totals['interest'])}</span>"
                 )
             with c_btn:
-                if st.button("Open Dashboard →", type="primary", use_container_width=True):
+                if st.button("Open Dashboard →", type="primary", width="stretch"):
                     st.switch_page("pages/1_Dashboard.py")
 
     with st.expander("CSV format guide & sample template"):
