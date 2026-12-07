@@ -1,9 +1,12 @@
-"""Buyer Detail page — invoice clocks, interest schedules, reasons, and mark-paid."""
+"""Buyer Detail page — Neo-Fintech KPIs, action card, schedules, Gmail/WhatsApp, and MSEFC summary."""
+
+import html
+import re
 
 import pandas as pd
 import streamlit as st
 
-from engine.constants import DISCLAIMER, RATE_MULTIPLIER, format_inr
+from engine.constants import RATE_MULTIPLIER, format_inr
 from engine.documents import (
     WHATSAPP_MAX_CHARS,
     compact_email_reminder,
@@ -21,62 +24,127 @@ from services.deep_links import (
     validate_email,
     validate_external_draft,
 )
+from services.ui import (
+    banner_html,
+    format_styled_stage_cell,
+    priority_ring_card_html,
+    reason_pill_color,
+    render_footer,
+    stage_pill_html,
+)
 
-st.title("Buyer Detail")
+hdr_left, hdr_right = st.columns([2, 1])
+with hdr_left:
+    st.title("Buyer Detail")
 
 result: EngineResult | None = st.session_state.get("result")
 settings: Settings = st.session_state["settings"]
 
 if result is None or not result.buyers:
-    st.info("No invoices loaded yet. Go to Home or Dashboard to upload a CSV or load sample data.")
-    if st.button("Go to Home"):
+    st.markdown(
+        banner_html(
+            "No invoices loaded yet. Go to Home or Dashboard to upload a CSV or load sample data.",
+            kind="info",
+        ),
+        unsafe_allow_html=True,
+    )
+    if st.button("Go to Home", type="primary"):
         st.switch_page("app.py")
-    st.divider()
-    st.caption(DISCLAIMER)
+    render_footer()
     st.stop()
 
 buyer_names = [b.buyer_name for b in result.buyers]
 selected = st.session_state.get("selected_buyer")
 default_idx = buyer_names.index(selected) if selected in buyer_names else 0
 
-chosen_name = st.selectbox(
-    "Buyer",
-    options=buyer_names,
-    index=default_idx,
-    key="buyer_detail_selector",
-)
+with hdr_right:
+    st.write("")
+    chosen_name = st.selectbox(
+        "Switch buyer",
+        options=buyer_names,
+        index=default_idx,
+        key="buyer_detail_selector",
+        label_visibility="collapsed",
+    )
 st.session_state["selected_buyer"] = chosen_name
 
 buyer: BuyerResult = next(b for b in result.buyers if b.buyer_name == chosen_name)
 
-# Buyer header and priority score breakdown
-st.header(buyer.buyer_name)
-if buyer.buyer_gstin:
-    st.caption(f"GSTIN: `{buyer.buyer_gstin}` · As-of date: **{result.as_of_date.isoformat()}**")
-else:
-    st.caption(f"As-of date: **{result.as_of_date.isoformat()}**")
+gstin_str = f"GSTIN: {buyer.buyer_gstin} · " if buyer.buyer_gstin else ""
+st.markdown(
+    f"""
+    <div style="margin-bottom:0.5rem;">
+        <h2 style="margin:0;font-size:1.75rem;font-weight:800;color:#F5F7FA;">{html.escape(buyer.buyer_name)}</h2>
+        <div class="dr-mono" style="font-size:0.82rem;color:#9AA4B5;margin-top:0.2rem;">
+            {html.escape(gstin_str)}As-of date: {html.escape(result.as_of_date.isoformat())}
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-m1, m2, m3, m4 = st.columns(4)
-with m1:
-    st.metric("Priority score (0–100)", f"{buyer.priority_score:.1f}")
-with m2:
-    st.metric("Outstanding (₹)", format_inr(buyer.outstanding))
-with m3:
-    st.metric("Interest accrued (₹)", format_inr(buyer.interest_total))
-with m4:
-    exp_label = (
-        f"Yes ({', '.join(buyer.exposure_fy_labels)})"
-        if buyer.exposure_active
-        else "No"
+exp_label = f"Yes ({', '.join(buyer.exposure_fy_labels)})" if buyer.exposure_active else "No"
+exp_card_cls = "dr-card-crimson" if buyer.exposure_active else "dr-card-dark"
+
+st.markdown(
+    f"""
+    <section class="dr-kpi-grid-4">
+        {priority_ring_card_html(buyer.priority_score)}
+        <article class="dr-card-dark">
+            <div class="dr-kpi-label">Outstanding (₹)</div>
+            <div class="dr-kpi-value">{html.escape(format_inr(buyer.outstanding))}</div>
+        </article>
+        <article class="dr-card-dark">
+            <div class="dr-kpi-label">Interest accrued (₹)</div>
+            <div class="dr-kpi-value">{html.escape(format_inr(buyer.interest_total))}</div>
+        </article>
+        <article class="{exp_card_cls}">
+            <div class="dr-kpi-label">43B(h) exposure</div>
+            <div class="dr-kpi-value" style="font-size:1.25rem;">{html.escape(exp_label)}</div>
+        </article>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Featured Recommended Next Action card with point-weight pills
+action_cls = "dr-action-card" if (buyer.highest_stage >= 3 or buyer.exposure_active) else "dr-action-card-calm"
+reason_items_html: list[str] = []
+for reason in buyer.reasons:
+    pill_match = re.search(r"\(([^)]*(?:pts|bonus)[^)]*)\)", reason, flags=re.IGNORECASE)
+    pill_html = ""
+    if pill_match:
+        bg, fg = reason_pill_color(reason)
+        pill_html = (
+            f'<span class="dr-pill" style="background:{bg};color:{fg};">'
+            f"{html.escape(pill_match.group(1))}</span>"
+        )
+    reason_items_html.append(
+        f'<div class="dr-reason-row"><span>• {html.escape(reason)}</span>{pill_html}</div>'
     )
-    st.metric("43B(h) exposure", exp_label)
 
-with st.container(border=True):
-    st.subheader(f"Recommended next action: {buyer.action_title}")
-    st.write(buyer.action_detail)
-    st.markdown("**Why this priority & action (audit trail):**")
-    for reason in buyer.reasons:
-        st.write(f"- {reason}")
+st.markdown(
+    f"""
+    <section class="{action_cls}">
+        <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#FECDD3;">
+            Recommended next action
+        </div>
+        <h3 style="margin:0.25rem 0 0.45rem 0;font-size:1.45rem;font-weight:800;color:#F5F7FA;">
+            {html.escape(buyer.action_title)}
+        </h3>
+        <p style="font-size:0.95rem;color:#E2E8F0;line-height:1.5;max-width:54rem;margin:0 0 1rem 0;">
+            {html.escape(buyer.action_detail)}
+        </p>
+        <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:0.85rem;">
+            <div style="font-size:0.92rem;font-weight:700;color:#F5F7FA;margin-bottom:0.4rem;">
+                Why this priority &amp; action (audit trail):
+            </div>
+            {"".join(reason_items_html)}
+        </div>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
 
 st.subheader("Invoices & statutory clocks")
 has_assumed_acceptance = any(ir.acceptance_assumed for ir in buyer.invoices)
@@ -84,6 +152,29 @@ if has_assumed_acceptance:
     st.caption(
         "Note: Dates marked `(assumption)` defaulted to `invoice_date` because no separate `acceptance_date` was provided."
     )
+
+# Mobile stacked invoice cards
+mobile_inv_html: list[str] = ['<div class="dr-mobile-only">']
+for ir in buyer.invoices:
+    mobile_inv_html.append(
+        f"""
+        <div style="background:#131824;border:1px solid #232A3B;border-radius:16px;padding:0.95rem;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="dr-mono" style="color:#C8F31D;font-weight:600;font-size:0.85rem;">{html.escape(ir.invoice.invoice_no)}</span>
+                {stage_pill_html(ir.stage, ir.stage_label)}
+            </div>
+            <div style="font-size:1.1rem;font-weight:700;color:#F5F7FA;font-variant-numeric:tabular-nums;">
+                {html.escape(format_inr(ir.outstanding))}
+                <span style="font-size:0.8rem;font-weight:400;color:#9AA4B5;">(+{html.escape(format_inr(ir.interest_accrued))} int.)</span>
+            </div>
+            <div style="font-size:0.78rem;color:#9AA4B5;">
+                Inv: {html.escape(ir.invoice.invoice_date.isoformat())} · Due: {html.escape(ir.statutory_due_date.isoformat())} · {ir.overdue_days}d overdue
+            </div>
+        </div>
+        """
+    )
+mobile_inv_html.append("</div>")
+st.markdown("".join(mobile_inv_html), unsafe_allow_html=True)
 
 inv_table_rows = []
 for ir in buyer.invoices:
@@ -106,8 +197,9 @@ for ir in buyer.invoices:
         }
     )
 
+inv_df = pd.DataFrame(inv_table_rows)
 st.dataframe(
-    pd.DataFrame(inv_table_rows),
+    inv_df.style.map(format_styled_stage_cell, subset=["Stage"]),
     use_container_width=True,
     hide_index=True,
     column_config={
@@ -126,12 +218,22 @@ for ir in buyer.invoices:
     )
     with st.expander(label, expanded=False):
         if ir.exposure.exposed:
-            st.warning(
-                f"Buyer's deduction at risk for {ir.exposure.fy_label} if unpaid by 31 Mar "
-                f"({format_inr(ir.exposure.amount)})."
+            st.markdown(
+                banner_html(
+                    f"Buyer's deduction at risk for {ir.exposure.fy_label} if unpaid by 31 Mar "
+                    f"({format_inr(ir.exposure.amount)}).",
+                    kind="warning",
+                ),
+                unsafe_allow_html=True,
             )
         else:
-            st.info(ir.exposure.reasons[0] if ir.exposure.reasons else "No 43B(h) exposure.")
+            st.markdown(
+                banner_html(
+                    ir.exposure.reasons[0] if ir.exposure.reasons else "No 43B(h) exposure.",
+                    kind="info",
+                ),
+                unsafe_allow_html=True,
+            )
 
         if ir.interest_schedule:
             st.caption(
@@ -159,47 +261,55 @@ for ir in buyer.invoices:
             st.write(f"- {r}")
 
 st.subheader("Mark payment received")
-open_invoices = [ir for ir in buyer.invoices if ir.outstanding > 0]
-if not open_invoices:
-    st.success("All invoices for this buyer are already marked as paid.")
-else:
-    inv_map = {ir.invoice.invoice_no: ir for ir in open_invoices}
-    with st.form("mark_payment_form"):
-        sel_inv_no = st.selectbox("Invoice", options=list(inv_map.keys()))
-        chosen_ir = inv_map[sel_inv_no]
-        pay_amount = st.number_input(
-            f"Payment received (₹) — remaining balance {format_inr(chosen_ir.outstanding)}",
-            min_value=0.01,
-            max_value=float(chosen_ir.outstanding),
-            value=float(chosen_ir.outstanding),
-            step=1000.0,
-            format="%.2f",
+with st.container(border=True):
+    open_invoices = [ir for ir in buyer.invoices if ir.outstanding > 0]
+    if not open_invoices:
+        st.markdown(
+            banner_html("All invoices for this buyer are already marked as paid.", kind="success"),
+            unsafe_allow_html=True,
         )
-        pay_date = st.date_input(
-            "Payment date",
-            value=max(settings.as_of_date, chosen_ir.invoice.invoice_date),
-            min_value=chosen_ir.invoice.invoice_date,
-        )
-        submitted = st.form_submit_button("Record payment", type="primary")
-
-    if submitted:
-        updated_invoices: list[Invoice] = []
-        for inv in st.session_state["invoices"]:
-            if inv.buyer_name == buyer.buyer_name and inv.invoice_no == sel_inv_no:
-                new_paid = min(inv.amount, round(inv.paid_amount + float(pay_amount), 2))
-                updated_invoices.append(
-                    inv.model_copy(
-                        update={
-                            "paid_amount": new_paid,
-                            "payment_date": pay_date,
-                        }
-                    )
+    else:
+        inv_map = {ir.invoice.invoice_no: ir for ir in open_invoices}
+        with st.form("mark_payment_form"):
+            c_inv, c_amt, c_dt = st.columns(3)
+            with c_inv:
+                sel_inv_no = st.selectbox("Invoice", options=list(inv_map.keys()))
+                chosen_ir = inv_map[sel_inv_no]
+            with c_amt:
+                pay_amount = st.number_input(
+                    f"Payment received (₹) — bal {format_inr(chosen_ir.outstanding)}",
+                    min_value=0.01,
+                    max_value=float(chosen_ir.outstanding),
+                    value=float(chosen_ir.outstanding),
+                    step=1000.0,
+                    format="%.2f",
                 )
-            else:
-                updated_invoices.append(inv)
-        st.session_state["invoices"] = updated_invoices
-        st.success(f"Recorded payment of {format_inr(pay_amount)} for {sel_inv_no} on {pay_date.isoformat()}.")
-        st.rerun()
+            with c_dt:
+                pay_date = st.date_input(
+                    "Payment date",
+                    value=max(settings.as_of_date, chosen_ir.invoice.invoice_date),
+                    min_value=chosen_ir.invoice.invoice_date,
+                )
+            submitted = st.form_submit_button("Record payment", type="primary")
+
+        if submitted:
+            updated_invoices: list[Invoice] = []
+            for inv in st.session_state["invoices"]:
+                if inv.buyer_name == buyer.buyer_name and inv.invoice_no == sel_inv_no:
+                    new_paid = min(inv.amount, round(inv.paid_amount + float(pay_amount), 2))
+                    updated_invoices.append(
+                        inv.model_copy(
+                            update={
+                                "paid_amount": new_paid,
+                                "payment_date": pay_date,
+                            }
+                        )
+                    )
+                else:
+                    updated_invoices.append(inv)
+            st.session_state["invoices"] = updated_invoices
+            st.success(f"Recorded payment of {format_inr(pay_amount)} for {sel_inv_no} on {pay_date.isoformat()}.")
+            st.rerun()
 
 st.subheader("Send the reminder")
 
@@ -229,228 +339,237 @@ if st.session_state.get(draft_sig_key) != engine_sig:
 tab_email, tab_wa = st.tabs(["Email", "WhatsApp"])
 
 with tab_email:
-    email_input_key = f"buyer_email_input_{safe_buyer_slug}"
-    if email_input_key not in st.session_state:
-        st.session_state[email_input_key] = contact_entry.get("email", "")
+    with st.container(border=True):
+        st.markdown('<span class="dr-paper-marker-ta"></span>', unsafe_allow_html=True)
+        email_input_key = f"buyer_email_input_{safe_buyer_slug}"
+        if email_input_key not in st.session_state:
+            st.session_state[email_input_key] = contact_entry.get("email", "")
 
-    raw_email = st.text_input(
-        "Buyer email address",
-        key=email_input_key,
-        placeholder="accounts@buyer.in",
-    )
-    email_ok, email_or_err = validate_email(raw_email)
-    if email_ok:
-        contact_entry["email"] = email_or_err
-    elif not raw_email:
-        contact_entry["email"] = ""
-    else:
-        st.error(email_or_err)
+        raw_email = st.text_input(
+            "Buyer email address",
+            key=email_input_key,
+            placeholder="accounts@buyer.in",
+        )
+        email_ok, email_or_err = validate_email(raw_email)
+        if email_ok:
+            contact_entry["email"] = email_or_err
+        elif not raw_email:
+            contact_entry["email"] = ""
+        else:
+            st.error(email_or_err)
 
-    if st.button("Regenerate draft", key=f"regen_email_{safe_buyer_slug}"):
-        st.session_state[email_subj_key] = reminder_subject(buyer, settings)
-        st.session_state[email_body_key] = reminder_text(buyer, settings, "email")
-        st.rerun()
+        if st.button("Regenerate draft", key=f"regen_email_{safe_buyer_slug}"):
+            st.session_state[email_subj_key] = reminder_subject(buyer, settings)
+            st.session_state[email_body_key] = reminder_text(buyer, settings, "email")
+            st.rerun()
 
-    subject_val = st.text_input("Email subject", key=email_subj_key)
-    email_body_val = st.text_area(
-        "Email body (editable; generated from engine figures)",
-        key=email_body_key,
-        height=260,
-    )
-
-    with st.expander("Copy subject / message & download fallback"):
-        st.caption("Subject (click copy icon on the right):")
-        st.code(subject_val, language=None)
-        st.caption("Email body (click copy icon on the right):")
-        st.code(email_body_val, language=None)
-        st.download_button(
-            label="Download Email reminder (.txt)",
-            data=f"Subject: {subject_val}\n\n{email_body_val}".encode("utf-8"),
-            file_name=f"reminder_{safe_buyer_slug}_email.txt",
-            mime="text/plain",
-            key=f"dl_email_{safe_buyer_slug}",
+        subject_val = st.text_input("Email subject", key=email_subj_key)
+        email_body_val = st.text_area(
+            "Email body (editable; warm-paper preview generated from engine figures)",
+            key=email_body_key,
+            height=260,
         )
 
-    email_errors = validate_external_draft("email", raw_email, subject_val, email_body_val)
-    if raw_email.strip() and not subject_val.strip():
-        st.error("Email subject cannot be empty.")
-    if raw_email.strip() and not email_body_val.strip():
-        st.error("Email body cannot be empty.")
-
-    gmail_url = ""
-    if not email_errors:
-        gmail_url = build_gmail_compose_url(email_or_err, subject_val, email_body_val)
-        if len(gmail_url) > GMAIL_MAX_URL_LENGTH:
-            st.warning(
-                "The full email draft exceeds 7,000 URL characters for reliable browser transfer. "
-                "Open in Gmail will pass a compact summary containing all key totals and deadlines; "
-                "use Copy or Download above for the full draft."
+        with st.expander("Copy subject / message & download fallback"):
+            st.caption("Subject (click copy icon on the right):")
+            st.code(subject_val, language=None)
+            st.caption("Email body (click copy icon on the right):")
+            st.code(email_body_val, language=None)
+            st.download_button(
+                label="Download Email reminder (.txt)",
+                data=f"Subject: {subject_val}\n\n{email_body_val}".encode("utf-8"),
+                file_name=f"reminder_{safe_buyer_slug}_email.txt",
+                mime="text/plain",
+                key=f"dl_email_{safe_buyer_slug}",
             )
-            compact_body = compact_email_reminder(buyer, settings)
-            gmail_url = build_gmail_compose_url(email_or_err, subject_val, compact_body)
 
-    reviewed_email = st.checkbox(
-        "I reviewed the recipient, amounts and dates.",
-        key=f"review_email_{safe_buyer_slug}",
-    )
+        email_errors = validate_external_draft("email", raw_email, subject_val, email_body_val)
+        if raw_email.strip() and not subject_val.strip():
+            st.error("Email subject cannot be empty.")
+        if raw_email.strip() and not email_body_val.strip():
+            st.error("Email body cannot be empty.")
 
-    if not email_errors and reviewed_email and gmail_url:
-        st.link_button(
-            "Open in Gmail",
-            gmail_url,
-            type="primary",
-            use_container_width=True,
+        gmail_url = ""
+        if not email_errors:
+            gmail_url = build_gmail_compose_url(email_or_err, subject_val, email_body_val)
+            if len(gmail_url) > GMAIL_MAX_URL_LENGTH:
+                st.warning(
+                    "The full email draft exceeds 7,000 URL characters for reliable browser transfer. "
+                    "Open in Gmail will pass a compact summary containing all key totals and deadlines; "
+                    "use Copy or Download above for the full draft."
+                )
+                compact_body = compact_email_reminder(buyer, settings)
+                gmail_url = build_gmail_compose_url(email_or_err, subject_val, compact_body)
+
+        reviewed_email = st.checkbox(
+            "I reviewed the recipient, amounts and dates.",
+            key=f"review_email_{safe_buyer_slug}",
         )
-    else:
-        st.button(
-            "Open in Gmail",
-            disabled=True,
-            use_container_width=True,
-            key=f"disabled_gmail_{safe_buyer_slug}",
-        )
-    st.caption("DuesRadar opens a prefilled Gmail draft. It does not send the email.")
 
-    with st.expander("Gmail limitations & how this works"):
-        st.markdown(
-            """
+        if not email_errors and reviewed_email and gmail_url:
+            st.link_button(
+                "Open in Gmail",
+                gmail_url,
+                type="primary",
+                use_container_width=True,
+            )
+        else:
+            st.button(
+                "Open in Gmail",
+                disabled=True,
+                use_container_width=True,
+                key=f"disabled_gmail_{safe_buyer_slug}",
+            )
+        st.caption("DuesRadar opens a prefilled Gmail draft. It does not send the email.")
+
+        with st.expander("Gmail limitations & how this works"):
+            st.markdown(
+                """
 - You must already be signed in to Gmail in your browser (Gmail may prompt you to choose an account).
 - Browser popup/link security settings govern new-tab opening; clicking **Open in Gmail** uses an explicit link button.
 - Very long URLs are shortened via a compact fallback above while preserving all totals and deadlines.
 - DuesRadar cannot confirm whether the email was sent and never changes invoice or reminder status automatically.
-            """
-        )
+                """
+            )
 
 with tab_wa:
-    cc_options = {
-        "+91 (India)": "91",
-        "+1 (US / Canada)": "1",
-        "+44 (UK)": "44",
-        "+971 (UAE)": "971",
-        "+65 (Singapore)": "65",
-        "Other (include country code in number)": "",
-    }
-    cc_label = st.selectbox(
-        "Country code",
-        options=list(cc_options.keys()),
-        index=0,
-        key=f"wa_cc_{safe_buyer_slug}",
-    )
-    selected_cc = cc_options[cc_label]
+    with st.container(border=True):
+        st.markdown('<span class="dr-paper-marker-ta"></span>', unsafe_allow_html=True)
+        cc_options = {
+            "+91 (India)": "91",
+            "+1 (US / Canada)": "1",
+            "+44 (UK)": "44",
+            "+971 (UAE)": "971",
+            "+65 (Singapore)": "65",
+            "Other (include country code in number)": "",
+        }
+        cc_col, num_col = st.columns([1, 2])
+        with cc_col:
+            cc_label = st.selectbox(
+                "Country code",
+                options=list(cc_options.keys()),
+                index=0,
+                key=f"wa_cc_{safe_buyer_slug}",
+            )
+            selected_cc = cc_options[cc_label]
 
-    wa_input_key = f"buyer_wa_input_{safe_buyer_slug}"
-    if wa_input_key not in st.session_state:
-        st.session_state[wa_input_key] = contact_entry.get("whatsapp", "")
+        wa_input_key = f"buyer_wa_input_{safe_buyer_slug}"
+        if wa_input_key not in st.session_state:
+            st.session_state[wa_input_key] = contact_entry.get("whatsapp", "")
 
-    raw_wa = st.text_input(
-        "Buyer WhatsApp number (enter the buyer's number, not your own)",
-        key=wa_input_key,
-        placeholder="98765 43210",
-    )
+        with num_col:
+            raw_wa = st.text_input(
+                "Buyer WhatsApp number (enter the buyer's number, not your own)",
+                key=wa_input_key,
+                placeholder="98765 43210",
+            )
 
-    norm_wa = ""
-    wa_num_error = ""
-    if not raw_wa:
-        contact_entry["whatsapp"] = ""
-    elif raw_wa.strip() or "\n" in raw_wa or "\r" in raw_wa:
-        try:
-            norm_wa = normalise_whatsapp_number(raw_wa, country_code=selected_cc)
-            contact_entry["whatsapp"] = norm_wa
-            st.caption(f"Normalised number: `+{norm_wa}` (`https://wa.me/{norm_wa}`)")
-        except ValueError as exc:
-            wa_num_error = str(exc)
-            st.error(wa_num_error)
+        norm_wa = ""
+        if not raw_wa:
+            contact_entry["whatsapp"] = ""
+        elif raw_wa.strip() or "\n" in raw_wa or "\r" in raw_wa:
+            try:
+                norm_wa = normalise_whatsapp_number(raw_wa, country_code=selected_cc)
+                contact_entry["whatsapp"] = norm_wa
+                st.caption(f"Normalised number: `+{norm_wa}` (`https://wa.me/{norm_wa}`)")
+            except ValueError as exc:
+                st.error(str(exc))
 
-    c_regen, c_compact = st.columns(2)
-    with c_regen:
-        if st.button("Regenerate message", key=f"regen_wa_{safe_buyer_slug}", use_container_width=True):
-            st.session_state[wa_body_key] = reminder_text(buyer, settings, "whatsapp")
-            st.rerun()
-    with c_compact:
-        if st.button("Use compact summary (<900 chars)", key=f"compact_wa_{safe_buyer_slug}", use_container_width=True):
-            st.session_state[wa_body_key] = compact_whatsapp_reminder(buyer, settings)
-            st.rerun()
+        c_regen, c_compact = st.columns(2)
+        with c_regen:
+            if st.button("Regenerate message", key=f"regen_wa_{safe_buyer_slug}", use_container_width=True):
+                st.session_state[wa_body_key] = reminder_text(buyer, settings, "whatsapp")
+                st.rerun()
+        with c_compact:
+            if st.button("Use compact summary (<900 chars)", key=f"compact_wa_{safe_buyer_slug}", use_container_width=True):
+                st.session_state[wa_body_key] = compact_whatsapp_reminder(buyer, settings)
+                st.rerun()
 
-    wa_body_val = st.text_area(
-        "WhatsApp message (editable; target under 900 characters)",
-        key=wa_body_key,
-        height=220,
-    )
-    st.caption(f"Length: {len(wa_body_val)} / {WHATSAPP_MAX_CHARS} characters")
-
-    if len(wa_body_val) > WHATSAPP_MAX_CHARS:
-        st.warning(
-            f"WhatsApp message exceeds {WHATSAPP_MAX_CHARS} characters ({len(wa_body_val)}). "
-            "Click 'Use compact summary (<900 chars)' or shorten the draft before opening WhatsApp."
+        wa_body_val = st.text_area(
+            "WhatsApp message (editable; warm-paper preview, target under 900 characters)",
+            key=wa_body_key,
+            height=220,
         )
-    elif raw_wa.strip() and not wa_body_val.strip():
-        st.error("WhatsApp message cannot be empty.")
+        st.caption(f"Length: {len(wa_body_val)} / {WHATSAPP_MAX_CHARS} characters")
 
-    with st.expander("Copy message & download fallback"):
-        st.caption("WhatsApp message (click copy icon on the right):")
-        st.code(wa_body_val, language=None)
-        st.download_button(
-            label="Download WhatsApp reminder (.txt)",
-            data=wa_body_val.encode("utf-8"),
-            file_name=f"reminder_{safe_buyer_slug}_whatsapp.txt",
-            mime="text/plain",
-            key=f"dl_wa_{safe_buyer_slug}",
+        if len(wa_body_val) > WHATSAPP_MAX_CHARS:
+            st.warning(
+                f"WhatsApp message exceeds {WHATSAPP_MAX_CHARS} characters ({len(wa_body_val)}). "
+                "Click 'Use compact summary (<900 chars)' or shorten the draft before opening WhatsApp."
+            )
+        elif raw_wa.strip() and not wa_body_val.strip():
+            st.error("WhatsApp message cannot be empty.")
+
+        with st.expander("Copy message & download fallback"):
+            st.caption("WhatsApp message (click copy icon on the right):")
+            st.code(wa_body_val, language=None)
+            st.download_button(
+                label="Download WhatsApp reminder (.txt)",
+                data=wa_body_val.encode("utf-8"),
+                file_name=f"reminder_{safe_buyer_slug}_whatsapp.txt",
+                mime="text/plain",
+                key=f"dl_wa_{safe_buyer_slug}",
+            )
+
+        wa_errors = validate_external_draft(
+            "whatsapp",
+            raw_wa,
+            None,
+            wa_body_val,
+            country_code=selected_cc,
         )
 
-    wa_errors = validate_external_draft(
-        "whatsapp",
-        raw_wa,
-        None,
-        wa_body_val,
-        country_code=selected_cc,
-    )
-
-    reviewed_wa = st.checkbox(
-        "I reviewed the buyer's number, amounts and dates.",
-        key=f"review_wa_{safe_buyer_slug}",
-    )
-
-    if not wa_errors and norm_wa and reviewed_wa:
-        wa_url = build_whatsapp_url(norm_wa, wa_body_val)
-        st.link_button(
-            "Open in WhatsApp",
-            wa_url,
-            type="primary",
-            use_container_width=True,
+        reviewed_wa = st.checkbox(
+            "I reviewed the buyer's number, amounts and dates.",
+            key=f"review_wa_{safe_buyer_slug}",
         )
-    else:
-        st.button(
-            "Open in WhatsApp",
-            disabled=True,
-            use_container_width=True,
-            key=f"disabled_wa_{safe_buyer_slug}",
-        )
-    st.caption("DuesRadar opens a prefilled WhatsApp message. It does not send it.")
 
-    with st.expander("WhatsApp limitations & how this works"):
-        st.markdown(
-            """
+        if not wa_errors and norm_wa and reviewed_wa:
+            wa_url = build_whatsapp_url(norm_wa, wa_body_val)
+            st.link_button(
+                "Open in WhatsApp",
+                wa_url,
+                type="primary",
+                use_container_width=True,
+            )
+        else:
+            st.button(
+                "Open in WhatsApp",
+                disabled=True,
+                use_container_width=True,
+                key=f"disabled_wa_{safe_buyer_slug}",
+            )
+        st.caption("DuesRadar opens a prefilled WhatsApp message. It does not send it.")
+
+        with st.expander("WhatsApp limitations & how this works"):
+            st.markdown(
+                """
 - The number must belong to an active WhatsApp account; DuesRadar cannot verify registration on WhatsApp.
 - WhatsApp Web or desktop may prompt you to sign in or link a device before displaying the chat.
 - DuesRadar cannot confirm whether a message was sent, delivered, or read; opening this deep link does not use the WhatsApp Business API.
 - If WhatsApp fails to open on your device, copy or download the message above and paste it manually.
-            """
-        )
+                """
+            )
 
 st.subheader("MSEFC case summary")
 summary_state_key = f"show_msefc_summary_{safe_buyer_slug}"
-if st.button("Generate MSEFC case summary", type="primary"):
-    st.session_state[summary_state_key] = True
+b_gen, b_dl = st.columns([1, 1])
+with b_gen:
+    if st.button("Generate MSEFC case summary", type="primary", use_container_width=True):
+        st.session_state[summary_state_key] = True
 
 if st.session_state.get(summary_state_key):
     summary_md = msefc_case_summary(buyer, settings)
-    st.download_button(
-        label="Download MSEFC case summary (.md)",
-        data=summary_md.encode("utf-8"),
-        file_name=f"msefc_summary_{safe_buyer_slug}.md",
-        mime="text/markdown",
-    )
+    with b_dl:
+        st.download_button(
+            label="Download MSEFC case summary (.md)",
+            data=summary_md.encode("utf-8"),
+            file_name=f"msefc_summary_{safe_buyer_slug}.md",
+            mime="text/markdown",
+            use_container_width=True,
+        )
     with st.container(border=True):
+        st.markdown('<span class="dr-paper-marker"></span>', unsafe_allow_html=True)
         st.markdown(summary_md)
 
-st.divider()
-st.caption(DISCLAIMER)
+render_footer()

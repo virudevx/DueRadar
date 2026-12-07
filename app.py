@@ -3,13 +3,12 @@
 from datetime import date
 import hashlib
 import json
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import streamlit as st
 
-from engine.constants import DISCLAIMER, RATE_MULTIPLIER
+from engine.constants import RATE_MULTIPLIER, format_inr
 from engine.models import EngineResult, Invoice, Settings
 from engine.pipeline import run_all
 from services.loader import (
@@ -18,6 +17,13 @@ from services.loader import (
     load_sample_csv,
     load_sample_profile,
     sync_buyer_contacts_from_invoices,
+)
+from services.ui import (
+    banner_html,
+    inject_theme_css,
+    render_footer,
+    render_sidebar_supplier,
+    status_chips_html,
 )
 
 DEFAULT_DEMO_AS_OF = date(2026, 12, 8)
@@ -94,54 +100,66 @@ def handle_csv_bytes(file_bytes: bytes, source_name: str) -> None:
         init_and_sync_state()
 
 
-def render_footer() -> None:
-    """Render mandatory informational disclaimer on every page."""
-    st.divider()
-    st.caption(DISCLAIMER)
-
-
 def render_home() -> None:
     """Render the DuesRadar Home page for CSV upload or sample loading."""
     st.title("DuesRadar")
-    st.write(
+    st.markdown(
+        '<p style="color:#9AA4B5;font-size:1rem;max-width:52rem;margin-top:-0.35rem;">'
         "Delayed-payment recovery copilot for Indian micro and small suppliers: "
         "track 45-day MSMED Act due dates, compound Section 16 statutory interest, "
         "Section 43B(h) buyer tax exposure, and MSEFC-ready notices."
+        "</p>",
+        unsafe_allow_html=True,
     )
 
     settings: Settings = st.session_state["settings"]
-    st.caption(
-        f"Active supplier: **{settings.supplier_name}** ({settings.supplier_classification}) · "
-        f"As-of date: **{settings.as_of_date.isoformat()}** · "
-        f"RBI bank rate assumption: **{settings.bank_rate * 100:.2f}% p.a.** "
-        f"(Section 16 rate = **{settings.bank_rate * RATE_MULTIPLIER * 100:.2f}% p.a.**)"
+    st.markdown(
+        status_chips_html(
+            [
+                (f"Active supplier: {settings.supplier_name} ({settings.supplier_classification})", False),
+                (f"As-of date {settings.as_of_date.isoformat()}", False),
+                (f"RBI bank rate assumption {settings.bank_rate * 100:.2f}% p.a.", False),
+                (f"Section 16 rate {settings.bank_rate * RATE_MULTIPLIER * 100:.2f}% p.a.", True),
+            ]
+        ),
+        unsafe_allow_html=True,
     )
 
-    col_upload, col_sample = st.columns(2)
+    col_upload, col_sample = st.columns(2, gap="medium")
 
     with col_upload:
-        st.subheader("Upload invoices CSV")
-        uploaded = st.file_uploader(
-            "Choose a CSV file (max 2 MB, 2,000 rows)",
-            type=["csv"],
-            help=(
-                "Required columns: invoice_no, buyer_name, invoice_date, amount. "
-                "Optional: buyer_gstin, acceptance_date, written_agreement, "
-                "agreed_credit_days, paid_amount, payment_date."
-            ),
-        )
-        if uploaded is not None:
-            handle_csv_bytes(uploaded.getvalue(), uploaded.name)
+        with st.container(border=True):
+            st.subheader("Upload invoices CSV")
+            st.caption("CSV only · max 2 MB · up to 2,000 rows")
+            uploaded = st.file_uploader(
+                "Choose a CSV file (max 2 MB, 2,000 rows)",
+                type=["csv"],
+                help=(
+                    "Required columns: invoice_no, buyer_name, invoice_date, amount. "
+                    "Optional: buyer_gstin, buyer_email, buyer_whatsapp, acceptance_date, "
+                    "written_agreement, agreed_credit_days, paid_amount, payment_date."
+                ),
+            )
+            if uploaded is not None:
+                handle_csv_bytes(uploaded.getvalue(), uploaded.name)
 
     with col_sample:
-        st.subheader("Try with sample dataset")
-        st.write(
-            "Load 18 realistic invoices across 6 buyers for Patil Precision Works "
-            "(Pune Udyam Small manufacturer)."
-        )
-        if st.button("Load sample data", type="primary", use_container_width=True):
-            load_sample_into_session()
-            st.switch_page("pages/1_Dashboard.py")
+        with st.container(border=True):
+            st.markdown(
+                """
+                <div style="background:linear-gradient(135deg,#7EE8B0 0%,#C8F31D 60%,#C8F31D 100%);border-radius:16px;padding:1.35rem;color:#0A0D14;margin-bottom:0.85rem;">
+                    <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;opacity:0.8;">Instant demo ledger</div>
+                    <div style="font-size:1.55rem;font-weight:800;letter-spacing:-0.02em;margin:0.25rem 0 0.4rem 0;color:#0A0D14;">Try with sample dataset</div>
+                    <div style="font-size:0.92rem;line-height:1.45;color:rgba(10,13,20,0.88);">
+                        Load 18 realistic invoices across 6 buyers for Patil Precision Works (Pune Udyam Small manufacturer).
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button("Load sample data →", type="primary", use_container_width=True):
+                load_sample_into_session()
+                st.switch_page("pages/1_Dashboard.py")
 
     summary = st.session_state.get("upload_summary")
     rejections = st.session_state.get("upload_rejections") or []
@@ -150,34 +168,42 @@ def render_home() -> None:
         rejected = summary.get("rejected", 0)
         msg = f"{imported} rows imported, {rejected} rejected"
         if summary.get("error"):
-            st.error(f"{msg} — {summary['error']}")
+            st.markdown(banner_html(f"{msg} — {summary['error']}", kind="error"), unsafe_allow_html=True)
         elif rejected > 0:
-            st.warning(msg)
+            st.markdown(banner_html(msg, kind="warning"), unsafe_allow_html=True)
         else:
-            st.success(msg)
+            st.markdown(banner_html(msg, kind="success"), unsafe_allow_html=True)
 
         for warn in summary.get("warnings") or []:
-            st.warning(warn)
+            st.markdown(banner_html(warn, kind="warning"), unsafe_allow_html=True)
 
         if rejections:
             rej_df = pd.DataFrame(rejections)
-            st.dataframe(rej_df, use_container_width=True, hide_index=True)
-            st.download_button(
-                label="Download rejection list (CSV)",
-                data=rej_df.to_csv(index=False).encode("utf-8"),
-                file_name="duesradar_rejections.csv",
-                mime="text/csv",
-            )
+            with st.expander(f"Rejected rows ({len(rejections)})", expanded=True):
+                st.dataframe(rej_df, use_container_width=True, hide_index=True)
+                st.download_button(
+                    label="Download rejection list (CSV)",
+                    data=rej_df.to_csv(index=False).encode("utf-8"),
+                    file_name="duesradar_rejections.csv",
+                    mime="text/csv",
+                )
 
     result: EngineResult | None = st.session_state.get("result")
     if result is not None and result.buyers:
-        st.divider()
-        st.success(
-            f"Loaded {result.totals['invoice_count']} valid invoices across "
-            f"{result.totals['buyer_count']} buyers."
-        )
-        if st.button("Open Dashboard", type="primary"):
-            st.switch_page("pages/1_Dashboard.py")
+        with st.container(border=True):
+            c_info, c_btn = st.columns([3, 1])
+            with c_info:
+                st.markdown(
+                    f"**Loaded {result.totals['invoice_count']} valid invoices across "
+                    f"{result.totals['buyer_count']} buyers.**  \n"
+                    f"<span style='color:#9AA4B5;font-size:0.88rem;'>"
+                    f"Total principal {format_inr(result.totals['outstanding'])} · "
+                    f"Statutory interest {format_inr(result.totals['interest'])}</span>",
+                    unsafe_allow_html=True,
+                )
+            with c_btn:
+                if st.button("Open Dashboard →", type="primary", use_container_width=True):
+                    st.switch_page("pages/1_Dashboard.py")
 
     with st.expander("CSV format guide & sample template"):
         st.markdown(
@@ -200,42 +226,9 @@ def render_home() -> None:
 
 
 st.set_page_config(page_title="DuesRadar", layout="wide")
-
-st.markdown(
-    """
-    <style>
-    .block-container {
-        padding-top: 1.5rem;
-        padding-bottom: 2rem;
-    }
-    div[data-testid="stMetric"] {
-        background-color: #F4F7FA;
-        border: 1px solid #D5DEE8;
-        border-radius: 8px;
-        padding: 0.75rem 0.75rem;
-        min-height: 110px;
-    }
-    div[data-testid="stMetricValue"] {
-        font-size: clamp(1.2rem, 1.55vw, 1.5rem);
-        white-space: normal;
-        overflow-wrap: anywhere;
-    }
-    div[data-testid="stMetricLabel"],
-    div[data-testid="stMetricLabel"] div[data-testid="stMarkdownContainer"],
-    div[data-testid="stMetricLabel"] div.stMarkdownEllipsis,
-    div[data-testid="stMetricLabel"] div.stMarkdownEllipsis p {
-        font-size: 0.78rem;
-        white-space: normal !important;
-        overflow: visible !important;
-        text-overflow: unset !important;
-        line-height: 1.25;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
+inject_theme_css()
 init_and_sync_state()
+render_sidebar_supplier(st.session_state.get("settings"))
 
 pages = [
     st.Page(render_home, title="Home", default=True),

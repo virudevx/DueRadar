@@ -20,5 +20,6 @@ __pycache__/
 Thumbs.db
 .vscode/
 
-# Hackathon spec PDF (local reference only)
+# Hackathon spec PDF & local Stitch reference folder
 *.pdf
+stitch_duesradar_neo_fintech_redesign/
