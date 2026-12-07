@@ -41,12 +41,11 @@ result: EngineResult | None = st.session_state.get("result")
 settings: Settings = st.session_state["settings"]
 
 if result is None or not result.buyers:
-    st.markdown(
+    st.html(
         banner_html(
             "No invoices loaded yet. Go to Home or Dashboard to upload a CSV or load sample data.",
             kind="info",
-        ),
-        unsafe_allow_html=True,
+        )
     )
     if st.button("Go to Home", type="primary"):
         st.switch_page("app.py")
@@ -71,40 +70,29 @@ st.session_state["selected_buyer"] = chosen_name
 buyer: BuyerResult = next(b for b in result.buyers if b.buyer_name == chosen_name)
 
 gstin_str = f"GSTIN: {buyer.buyer_gstin} · " if buyer.buyer_gstin else ""
-st.markdown(
-    f"""
-    <div style="margin-bottom:0.5rem;">
-        <h2 style="margin:0;font-size:1.75rem;font-weight:800;color:#F5F7FA;">{html.escape(buyer.buyer_name)}</h2>
-        <div class="dr-mono" style="font-size:0.82rem;color:#9AA4B5;margin-top:0.2rem;">
-            {html.escape(gstin_str)}As-of date: {html.escape(result.as_of_date.isoformat())}
-        </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+st.html(
+    f'<div style="margin-bottom:0.5rem;">'
+    f'<h2 style="margin:0;font-size:1.75rem;font-weight:800;color:#F5F7FA;">{html.escape(buyer.buyer_name)}</h2>'
+    f'<div class="dr-mono" style="font-size:0.82rem;color:#9AA4B5;margin-top:0.2rem;">'
+    f'{html.escape(gstin_str)}As-of date: {html.escape(result.as_of_date.isoformat())}</div></div>'
 )
 
 exp_label = f"Yes ({', '.join(buyer.exposure_fy_labels)})" if buyer.exposure_active else "No"
 exp_card_cls = "dr-card-crimson" if buyer.exposure_active else "dr-card-dark"
 
-st.markdown(
-    f"""
-    <section class="dr-kpi-grid-4">
-        {priority_ring_card_html(buyer.priority_score)}
-        <article class="dr-card-dark">
-            <div class="dr-kpi-label">Outstanding (₹)</div>
-            <div class="dr-kpi-value">{html.escape(format_inr(buyer.outstanding))}</div>
-        </article>
-        <article class="dr-card-dark">
-            <div class="dr-kpi-label">Interest accrued (₹)</div>
-            <div class="dr-kpi-value">{html.escape(format_inr(buyer.interest_total))}</div>
-        </article>
-        <article class="{exp_card_cls}">
-            <div class="dr-kpi-label">43B(h) exposure</div>
-            <div class="dr-kpi-value" style="font-size:1.25rem;">{html.escape(exp_label)}</div>
-        </article>
-    </section>
-    """,
-    unsafe_allow_html=True,
+st.html(
+    f'<section class="dr-kpi-grid-4">'
+    f"{priority_ring_card_html(buyer.priority_score)}"
+    f'<article class="dr-card-dark">'
+    f'<div class="dr-kpi-label">Outstanding (₹)</div>'
+    f'<div class="dr-kpi-value">{html.escape(format_inr(buyer.outstanding))}</div></article>'
+    f'<article class="dr-card-dark">'
+    f'<div class="dr-kpi-label">Interest accrued (₹)</div>'
+    f'<div class="dr-kpi-value">{html.escape(format_inr(buyer.interest_total))}</div></article>'
+    f'<article class="{exp_card_cls}">'
+    f'<div class="dr-kpi-label">43B(h) exposure</div>'
+    f'<div class="dr-kpi-value" style="font-size:1.25rem;">{html.escape(exp_label)}</div></article>'
+    f"</section>"
 )
 
 # Featured Recommended Next Action card with point-weight pills
@@ -123,27 +111,15 @@ for reason in buyer.reasons:
         f'<div class="dr-reason-row"><span>• {html.escape(reason)}</span>{pill_html}</div>'
     )
 
-st.markdown(
-    f"""
-    <section class="{action_cls}">
-        <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#FECDD3;">
-            Recommended next action
-        </div>
-        <h3 style="margin:0.25rem 0 0.45rem 0;font-size:1.45rem;font-weight:800;color:#F5F7FA;">
-            {html.escape(buyer.action_title)}
-        </h3>
-        <p style="font-size:0.95rem;color:#E2E8F0;line-height:1.5;max-width:54rem;margin:0 0 1rem 0;">
-            {html.escape(buyer.action_detail)}
-        </p>
-        <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:0.85rem;">
-            <div style="font-size:0.92rem;font-weight:700;color:#F5F7FA;margin-bottom:0.4rem;">
-                Why this priority &amp; action (audit trail):
-            </div>
-            {"".join(reason_items_html)}
-        </div>
-    </section>
-    """,
-    unsafe_allow_html=True,
+st.html(
+    f'<section class="{action_cls}">'
+    f'<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#FECDD3;">Recommended next action</div>'
+    f'<h3 style="margin:0.25rem 0 0.45rem 0;font-size:1.45rem;font-weight:800;color:#F5F7FA;">{html.escape(buyer.action_title)}</h3>'
+    f'<p style="font-size:0.95rem;color:#E2E8F0;line-height:1.5;max-width:54rem;margin:0 0 1rem 0;">{html.escape(buyer.action_detail)}</p>'
+    f'<div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:0.85rem;">'
+    f'<div style="font-size:0.92rem;font-weight:700;color:#F5F7FA;margin-bottom:0.4rem;">Why this priority &amp; action (audit trail):</div>'
+    f'{"".join(reason_items_html)}'
+    f"</div></section>"
 )
 
 st.subheader("Invoices & statutory clocks")
@@ -157,24 +133,19 @@ if has_assumed_acceptance:
 mobile_inv_html: list[str] = ['<div class="dr-mobile-only">']
 for ir in buyer.invoices:
     mobile_inv_html.append(
-        f"""
-        <div style="background:#131824;border:1px solid #232A3B;border-radius:16px;padding:0.95rem;display:flex;flex-direction:column;gap:6px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span class="dr-mono" style="color:#C8F31D;font-weight:600;font-size:0.85rem;">{html.escape(ir.invoice.invoice_no)}</span>
-                {stage_pill_html(ir.stage, ir.stage_label)}
-            </div>
-            <div style="font-size:1.1rem;font-weight:700;color:#F5F7FA;font-variant-numeric:tabular-nums;">
-                {html.escape(format_inr(ir.outstanding))}
-                <span style="font-size:0.8rem;font-weight:400;color:#9AA4B5;">(+{html.escape(format_inr(ir.interest_accrued))} int.)</span>
-            </div>
-            <div style="font-size:0.78rem;color:#9AA4B5;">
-                Inv: {html.escape(ir.invoice.invoice_date.isoformat())} · Due: {html.escape(ir.statutory_due_date.isoformat())} · {ir.overdue_days}d overdue
-            </div>
-        </div>
-        """
+        f'<div style="background:#131824;border:1px solid #232A3B;border-radius:16px;padding:0.95rem;display:flex;flex-direction:column;gap:6px;">'
+        f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">'
+        f'<span class="dr-mono" style="color:#C8F31D;font-weight:600;font-size:0.85rem;">{html.escape(ir.invoice.invoice_no)}</span>'
+        f"{stage_pill_html(ir.stage, ir.stage_label)}</div>"
+        f'<div style="font-size:1.1rem;font-weight:700;color:#F5F7FA;font-variant-numeric:tabular-nums;">'
+        f'{html.escape(format_inr(ir.outstanding))} '
+        f'<span style="font-size:0.8rem;font-weight:400;color:#9AA4B5;">(+{html.escape(format_inr(ir.interest_accrued))} int.)</span></div>'
+        f'<div style="font-size:0.78rem;color:#9AA4B5;">'
+        f"Inv: {html.escape(ir.invoice.invoice_date.isoformat())} · Due: {html.escape(ir.statutory_due_date.isoformat())} · {ir.overdue_days}d overdue</div>"
+        f"</div>"
     )
 mobile_inv_html.append("</div>")
-st.markdown("".join(mobile_inv_html), unsafe_allow_html=True)
+st.html("".join(mobile_inv_html))
 
 inv_table_rows = []
 for ir in buyer.invoices:
@@ -218,21 +189,19 @@ for ir in buyer.invoices:
     )
     with st.expander(label, expanded=False):
         if ir.exposure.exposed:
-            st.markdown(
+            st.html(
                 banner_html(
                     f"Buyer's deduction at risk for {ir.exposure.fy_label} if unpaid by 31 Mar "
                     f"({format_inr(ir.exposure.amount)}).",
                     kind="warning",
-                ),
-                unsafe_allow_html=True,
+                )
             )
         else:
-            st.markdown(
+            st.html(
                 banner_html(
                     ir.exposure.reasons[0] if ir.exposure.reasons else "No 43B(h) exposure.",
                     kind="info",
-                ),
-                unsafe_allow_html=True,
+                )
             )
 
         if ir.interest_schedule:
@@ -264,9 +233,8 @@ st.subheader("Mark payment received")
 with st.container(border=True):
     open_invoices = [ir for ir in buyer.invoices if ir.outstanding > 0]
     if not open_invoices:
-        st.markdown(
-            banner_html("All invoices for this buyer are already marked as paid.", kind="success"),
-            unsafe_allow_html=True,
+        st.html(
+            banner_html("All invoices for this buyer are already marked as paid.", kind="success")
         )
     else:
         inv_map = {ir.invoice.invoice_no: ir for ir in open_invoices}
@@ -340,7 +308,7 @@ tab_email, tab_wa = st.tabs(["Email", "WhatsApp"])
 
 with tab_email:
     with st.container(border=True):
-        st.markdown('<span class="dr-paper-marker-ta"></span>', unsafe_allow_html=True)
+        st.html('<span class="dr-paper-marker-ta"></span>')
         email_input_key = f"buyer_email_input_{safe_buyer_slug}"
         if email_input_key not in st.session_state:
             st.session_state[email_input_key] = contact_entry.get("email", "")
@@ -434,7 +402,7 @@ with tab_email:
 
 with tab_wa:
     with st.container(border=True):
-        st.markdown('<span class="dr-paper-marker-ta"></span>', unsafe_allow_html=True)
+        st.html('<span class="dr-paper-marker-ta"></span>')
         cc_options = {
             "+91 (India)": "91",
             "+1 (US / Canada)": "1",
@@ -569,7 +537,7 @@ if st.session_state.get(summary_state_key):
             use_container_width=True,
         )
     with st.container(border=True):
-        st.markdown('<span class="dr-paper-marker"></span>', unsafe_allow_html=True)
+        st.html('<span class="dr-paper-marker"></span>')
         st.markdown(summary_md)
 
 render_footer()

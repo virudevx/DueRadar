@@ -103,17 +103,16 @@ def handle_csv_bytes(file_bytes: bytes, source_name: str) -> None:
 def render_home() -> None:
     """Render the DuesRadar Home page for CSV upload or sample loading."""
     st.title("DuesRadar")
-    st.markdown(
+    st.html(
         '<p style="color:#9AA4B5;font-size:1rem;max-width:52rem;margin-top:-0.35rem;">'
         "Delayed-payment recovery copilot for Indian micro and small suppliers: "
         "track 45-day MSMED Act due dates, compound Section 16 statutory interest, "
         "Section 43B(h) buyer tax exposure, and MSEFC-ready notices."
-        "</p>",
-        unsafe_allow_html=True,
+        "</p>"
     )
 
     settings: Settings = st.session_state["settings"]
-    st.markdown(
+    st.html(
         status_chips_html(
             [
                 (f"Active supplier: {settings.supplier_name} ({settings.supplier_classification})", False),
@@ -121,8 +120,7 @@ def render_home() -> None:
                 (f"RBI bank rate assumption {settings.bank_rate * 100:.2f}% p.a.", False),
                 (f"Section 16 rate {settings.bank_rate * RATE_MULTIPLIER * 100:.2f}% p.a.", True),
             ]
-        ),
-        unsafe_allow_html=True,
+        )
     )
 
     col_upload, col_sample = st.columns(2, gap="medium")
@@ -145,17 +143,13 @@ def render_home() -> None:
 
     with col_sample:
         with st.container(border=True):
-            st.markdown(
-                """
-                <div style="background:linear-gradient(135deg,#7EE8B0 0%,#C8F31D 60%,#C8F31D 100%);border-radius:16px;padding:1.35rem;color:#0A0D14;margin-bottom:0.85rem;">
-                    <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;opacity:0.8;">Instant demo ledger</div>
-                    <div style="font-size:1.55rem;font-weight:800;letter-spacing:-0.02em;margin:0.25rem 0 0.4rem 0;color:#0A0D14;">Try with sample dataset</div>
-                    <div style="font-size:0.92rem;line-height:1.45;color:rgba(10,13,20,0.88);">
-                        Load 18 realistic invoices across 6 buyers for Patil Precision Works (Pune Udyam Small manufacturer).
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
+            st.html(
+                '<div style="background:linear-gradient(135deg,#7EE8B0 0%,#C8F31D 60%,#C8F31D 100%);border-radius:16px;padding:1.35rem;color:#0A0D14;margin-bottom:0.85rem;">'
+                '<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;opacity:0.8;">Instant demo ledger</div>'
+                '<div style="font-size:1.55rem;font-weight:800;letter-spacing:-0.02em;margin:0.25rem 0 0.4rem 0;color:#0A0D14;">Try with sample dataset</div>'
+                '<div style="font-size:0.92rem;line-height:1.45;color:rgba(10,13,20,0.88);">'
+                "Load 18 realistic invoices across 6 buyers for Patil Precision Works (Pune Udyam Small manufacturer)."
+                "</div></div>"
             )
             if st.button("Load sample data →", type="primary", use_container_width=True):
                 load_sample_into_session()
@@ -168,14 +162,14 @@ def render_home() -> None:
         rejected = summary.get("rejected", 0)
         msg = f"{imported} rows imported, {rejected} rejected"
         if summary.get("error"):
-            st.markdown(banner_html(f"{msg} — {summary['error']}", kind="error"), unsafe_allow_html=True)
+            st.html(banner_html(f"{msg} — {summary['error']}", kind="error"))
         elif rejected > 0:
-            st.markdown(banner_html(msg, kind="warning"), unsafe_allow_html=True)
+            st.html(banner_html(msg, kind="warning"))
         else:
-            st.markdown(banner_html(msg, kind="success"), unsafe_allow_html=True)
+            st.html(banner_html(msg, kind="success"))
 
         for warn in summary.get("warnings") or []:
-            st.markdown(banner_html(warn, kind="warning"), unsafe_allow_html=True)
+            st.html(banner_html(warn, kind="warning"))
 
         if rejections:
             rej_df = pd.DataFrame(rejections)
@@ -195,11 +189,12 @@ def render_home() -> None:
             with c_info:
                 st.markdown(
                     f"**Loaded {result.totals['invoice_count']} valid invoices across "
-                    f"{result.totals['buyer_count']} buyers.**  \n"
+                    f"{result.totals['buyer_count']} buyers.**"
+                )
+                st.html(
                     f"<span style='color:#9AA4B5;font-size:0.88rem;'>"
                     f"Total principal {format_inr(result.totals['outstanding'])} · "
-                    f"Statutory interest {format_inr(result.totals['interest'])}</span>",
-                    unsafe_allow_html=True,
+                    f"Statutory interest {format_inr(result.totals['interest'])}</span>"
                 )
             with c_btn:
                 if st.button("Open Dashboard →", type="primary", use_container_width=True):

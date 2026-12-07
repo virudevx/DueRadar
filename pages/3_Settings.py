@@ -11,22 +11,16 @@ from services.ui import render_footer
 hdr_left, hdr_right = st.columns([3, 1])
 with hdr_left:
     st.title("Settings & Supplier Profile")
-    st.markdown(
+    st.html(
         '<p style="color:#9AA4B5;margin-top:-0.35rem;">'
         "Adjust calculation parameters or supplier details. Every ledger figure and recommendation updates immediately."
-        "</p>",
-        unsafe_allow_html=True,
+        "</p>"
     )
 with hdr_right:
-    st.markdown(
-        """
-        <div style="display:flex;justify-content:flex-end;padding-top:1.1rem;">
-            <span class="dr-pill" style="background:#243004;color:#E0FF66;border:1px solid rgba(200,243,29,0.4);padding:6px 14px;">
-                ✓ Recalculated live
-            </span>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.html(
+        '<div style="display:flex;justify-content:flex-end;padding-top:1.1rem;">'
+        '<span class="dr-pill" style="background:#243004;color:#E0FF66;border:1px solid rgba(200,243,29,0.4);padding:6px 14px;">'
+        "✓ Recalculated live</span></div>"
     )
 
 current: Settings = st.session_state["settings"]
@@ -51,18 +45,13 @@ with col1:
             help="Statutory Section 16 interest is compounded monthly at 3 × RBI bank rate.",
         )
         effective_pct = bank_rate_pct * RATE_MULTIPLIER
-        st.markdown(
-            f"""
-            <div style="background:#1A2030;border:1px solid #232A3B;border-radius:14px;padding:0.9rem 1rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:0.35rem;">
-                <span style="font-size:0.85rem;color:#9AA4B5;">
-                    Assumption. Confirm the current bank rate on <span class="dr-mono" style="color:#F5F7FA;">rbi.org.in</span>. Effective statutory interest rate = 3 × {bank_rate_pct:.2f}% =
-                </span>
-                <span class="dr-pill" style="background:#C8F31D;color:#0A0D14;font-weight:800;font-size:0.88rem;padding:5px 12px;">
-                    {effective_pct:.2f}% p.a.
-                </span>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        st.html(
+            f'<div style="background:#1A2030;border:1px solid #232A3B;border-radius:14px;padding:0.9rem 1rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:0.35rem;">'
+            f'<span style="font-size:0.85rem;color:#9AA4B5;">'
+            f'Assumption. Confirm the current bank rate on <span class="dr-mono" style="color:#F5F7FA;">rbi.org.in</span>. Effective statutory interest rate = 3 × {bank_rate_pct:.2f}% ='
+            f"</span>"
+            f'<span class="dr-pill" style="background:#C8F31D;color:#0A0D14;font-weight:800;font-size:0.88rem;padding:5px 12px;">'
+            f"{effective_pct:.2f}% p.a.</span></div>"
         )
 
 with col2:

@@ -9,7 +9,6 @@ from engine.constants import DISCLAIMER
 from engine.models import Settings
 
 STAGE_STYLES: dict[int, tuple[str, str, str]] = {
-    # stage -> (bg, text, border)
     0: ("#202738", "#9AA4B5", "#2D364D"),
     1: ("#36270B", "#FFD999", "#FFB547"),
     2: ("#3A1E0A", "#FFC299", "#FF8A3D"),
@@ -17,11 +16,8 @@ STAGE_STYLES: dict[int, tuple[str, str, str]] = {
     4: ("#5A0F1C", "#FECDD3", "#E11D48"),
 }
 
-GLOBAL_THEME_CSS = """
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
+GLOBAL_THEME_CSS = """<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root {
     --dr-bg: #0A0D14;
     --dr-surface-low: #131824;
@@ -38,15 +34,12 @@ GLOBAL_THEME_CSS = """
     --dr-paper: #F4F1EA;
     --dr-on-paper: #1A1F2B;
 }
-
 html, body, [class*="css"] {
     font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
 }
-
 code, pre, .dr-mono {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace !important;
 }
-
 [data-testid="stAppViewContainer"] {
     background-color: #0A0D14;
     background-image:
@@ -54,17 +47,14 @@ code, pre, .dr-mono {
         radial-gradient(circle at 92% 0%, rgba(225, 29, 72, 0.09) 0%, transparent 34%);
     color: #F5F7FA;
 }
-
 [data-testid="stHeader"] {
     background: rgba(10, 13, 20, 0.85);
     backdrop-filter: blur(12px);
 }
-
 [data-testid="stSidebar"] {
     background-color: #131824 !important;
     border-right: 1px solid #232A3B !important;
 }
-
 [data-testid="stSidebarNav"] a {
     border-radius: 9999px !important;
     padding: 0.45rem 0.9rem !important;
@@ -72,30 +62,24 @@ code, pre, .dr-mono {
     font-weight: 600 !important;
     transition: background-color 150ms ease-out, color 150ms ease-out;
 }
-
 [data-testid="stSidebarNav"] a[aria-current="page"] {
     background-color: #C8F31D !important;
     color: #0A0D14 !important;
 }
-
 [data-testid="stSidebarNav"] a[aria-current="page"] span {
     color: #0A0D14 !important;
     font-weight: 700 !important;
 }
-
 .block-container {
     max-width: 1280px;
     padding-top: 1.5rem;
     padding-bottom: 2.5rem;
 }
-
 h1, h2, h3, h4 {
     font-family: 'Manrope', sans-serif !important;
     letter-spacing: -0.02em;
     color: #F5F7FA !important;
 }
-
-/* Primary & Link Pill Buttons */
 button[kind="primary"],
 [data-testid="stBaseButton-primary"],
 [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"],
@@ -109,21 +93,17 @@ button[kind="primary"],
     padding: 0.55rem 1.25rem !important;
     transition: filter 150ms ease-out, transform 150ms ease-out !important;
 }
-
 button[kind="primary"] *,
 [data-testid="stBaseButton-primary"] *,
 [data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] *,
 [data-testid="stLinkButton"] a * {
     color: #0A0D14 !important;
 }
-
 button[kind="primary"]:hover,
 [data-testid="stBaseButton-primary"]:hover,
 [data-testid="stLinkButton"] a:hover {
     filter: brightness(1.06);
 }
-
-/* Secondary & Download Pill Buttons */
 [data-testid="stBaseButton-secondary"],
 [data-testid="stDownloadButton"] button {
     background-color: #202738 !important;
@@ -133,13 +113,11 @@ button[kind="primary"]:hover,
     font-weight: 600 !important;
     padding: 0.5rem 1.15rem !important;
 }
-
 [data-testid="stBaseButton-secondary"]:hover,
 [data-testid="stDownloadButton"] button:hover {
     background-color: #273046 !important;
     border-color: #C8F31D !important;
 }
-
 button:disabled,
 [data-testid="stBaseButton-secondary"]:disabled {
     background-color: #1A2030 !important;
@@ -147,8 +125,6 @@ button:disabled,
     border-color: #232A3B !important;
     opacity: 0.72 !important;
 }
-
-/* Inputs, Selectboxes & File Uploader */
 [data-testid="stTextInput"] input,
 [data-testid="stNumberInput"] input,
 [data-testid="stDateInput"] input,
@@ -158,33 +134,26 @@ button:disabled,
     border-radius: 14px !important;
     color: #F5F7FA !important;
 }
-
 [data-testid="stFileUploader"] section {
     background-color: rgba(26, 32, 48, 0.75) !important;
     border: 2px dashed #2E3850 !important;
     border-radius: 16px !important;
     padding: 1.5rem !important;
 }
-
 [data-testid="stFileUploader"] section:hover {
     border-color: #C8F31D !important;
 }
-
-/* Expanders & Bordered Containers */
 [data-testid="stExpander"] {
     background-color: #131824 !important;
     border: 1px solid #232A3B !important;
     border-radius: 16px !important;
     overflow: hidden;
 }
-
 [data-testid="stVerticalBlockBorderWrapper"] {
     border-radius: 18px !important;
     border-color: #232A3B !important;
     background-color: #131824 !important;
 }
-
-/* Segmented Tabs (Email | WhatsApp) */
 [data-testid="stTabs"] [role="tablist"] {
     background-color: #1A2030;
     border: 1px solid #232A3B;
@@ -193,7 +162,6 @@ button:disabled,
     gap: 6px;
     width: fit-content;
 }
-
 [data-testid="stTabs"] [role="tab"] {
     border-radius: 9999px !important;
     padding: 0.4rem 1.15rem !important;
@@ -201,21 +169,16 @@ button:disabled,
     color: #9AA4B5 !important;
     border: none !important;
 }
-
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
     background-color: #C8F31D !important;
     color: #0A0D14 !important;
 }
-
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] p {
     color: #0A0D14 !important;
 }
-
 [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
     display: none !important;
 }
-
-/* Warm Paper (#F4F1EA) Surface for Draft Preview & MSEFC Case Summary */
 div[data-testid="stVerticalBlockBorderWrapper"]:has(.dr-paper-marker),
 div[data-testid="stVerticalBlock"]:has(> .stElementContainer .dr-paper-marker) {
     background-color: #F4F1EA !important;
@@ -224,19 +187,14 @@ div[data-testid="stVerticalBlock"]:has(> .stElementContainer .dr-paper-marker) {
     border-radius: 16px !important;
     padding: 1.35rem !important;
 }
-
 div[data-testid="stVerticalBlockBorderWrapper"]:has(.dr-paper-marker) *,
 div[data-testid="stVerticalBlock"]:has(> .stElementContainer .dr-paper-marker) * {
     color: #1A1F2B !important;
 }
-
 div[data-testid="stVerticalBlockBorderWrapper"]:has(.dr-paper-marker) table,
 div[data-testid="stVerticalBlock"]:has(> .stElementContainer .dr-paper-marker) table {
     border-color: rgba(26, 31, 43, 0.2) !important;
 }
-
-/* Editorial Warm Paper styling for Buyer Detail TextAreas */
-.dr-paper-textarea-scope + div [data-testid="stTextArea"] textarea,
 div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stTextArea"] textarea {
     background-color: #F4F1EA !important;
     color: #1A1F2B !important;
@@ -247,15 +205,12 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-size: 0.92rem !important;
     line-height: 1.55 !important;
 }
-
-/* Reusable Stitch Card & Badge Classes */
 .dr-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     margin: 0.35rem 0 1rem 0;
 }
-
 .dr-chip {
     display: inline-flex;
     align-items: center;
@@ -267,36 +222,30 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-size: 0.78rem;
     color: #9AA4B5;
 }
-
 .dr-chip strong {
     color: #F5F7FA;
 }
-
 .dr-chip-lime {
     background: #243004;
     border-color: rgba(200, 243, 29, 0.35);
     color: #E0FF66;
     font-weight: 600;
 }
-
 .dr-chip-lime strong {
     color: #E0FF66;
 }
-
 .dr-kpi-grid-dash {
     display: grid;
     grid-template-columns: 2fr 1fr 1fr 1fr;
     gap: 14px;
     margin: 0.75rem 0 1.25rem 0;
 }
-
 .dr-kpi-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
     margin: 0.75rem 0 1.25rem 0;
 }
-
 @media (max-width: 960px) {
     .dr-kpi-grid-dash,
     .dr-kpi-grid-4 {
@@ -306,7 +255,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
         grid-column: span 2;
     }
 }
-
 @media (max-width: 560px) {
     .dr-kpi-grid-dash,
     .dr-kpi-grid-4 {
@@ -316,7 +264,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
         grid-column: span 1;
     }
 }
-
 .dr-card-hero {
     background: linear-gradient(135deg, #7EE8B0 0%, #C8F31D 60%, #C8F31D 100%);
     color: #0A0D14;
@@ -329,7 +276,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     justify-content: space-between;
     min-height: 132px;
 }
-
 .dr-card-hero .dr-kpi-label {
     color: rgba(10, 13, 20, 0.8);
     font-size: 0.74rem;
@@ -337,7 +283,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     letter-spacing: 0.06em;
     text-transform: uppercase;
 }
-
 .dr-card-hero .dr-kpi-value {
     color: #0A0D14;
     font-size: clamp(1.75rem, 2.5vw, 2.5rem);
@@ -346,13 +291,11 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-variant-numeric: tabular-nums;
     margin: 0.25rem 0;
 }
-
 .dr-card-hero .dr-kpi-sub {
     color: rgba(10, 13, 20, 0.85);
     font-size: 0.84rem;
     font-weight: 600;
 }
-
 .dr-card-dark {
     background: #131824;
     border: 1px solid #232A3B;
@@ -363,7 +306,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     justify-content: space-between;
     min-height: 132px;
 }
-
 .dr-card-crimson {
     background: linear-gradient(180deg, #5A0F1C 0%, #1A0A0E 100%);
     border: 1px solid rgba(225, 29, 72, 0.45);
@@ -374,7 +316,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     justify-content: space-between;
     min-height: 132px;
 }
-
 .dr-card-periwinkle {
     background: #5B6CFF;
     color: #0A0D14;
@@ -385,7 +326,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     justify-content: space-between;
     min-height: 148px;
 }
-
 .dr-card-alert {
     background: #131824;
     border: 1px solid rgba(225, 29, 72, 0.45);
@@ -396,7 +336,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     justify-content: space-between;
     min-height: 132px;
 }
-
 .dr-kpi-label {
     color: #9AA4B5;
     font-size: 0.72rem;
@@ -404,11 +343,9 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     letter-spacing: 0.06em;
     text-transform: uppercase;
 }
-
 .dr-card-crimson .dr-kpi-label {
     color: #FECDD3;
 }
-
 .dr-kpi-value {
     color: #F5F7FA;
     font-size: clamp(1.3rem, 1.8vw, 1.75rem);
@@ -417,17 +354,14 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-variant-numeric: tabular-nums;
     margin: 0.25rem 0;
 }
-
 .dr-kpi-sub {
     color: #9AA4B5;
     font-size: 0.8rem;
     line-height: 1.3;
 }
-
 .dr-card-crimson .dr-kpi-sub {
     color: #FECDD3;
 }
-
 .dr-action-card {
     background: linear-gradient(135deg, #5A0F1C 0%, #1A0A0E 100%);
     border: 1px solid rgba(225, 29, 72, 0.5);
@@ -435,7 +369,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     padding: 1.4rem 1.5rem;
     margin: 0.75rem 0 1.25rem 0;
 }
-
 .dr-action-card-calm {
     background: #131824;
     border: 1px solid #232A3B;
@@ -443,7 +376,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     padding: 1.4rem 1.5rem;
     margin: 0.75rem 0 1.25rem 0;
 }
-
 .dr-pill {
     display: inline-flex;
     align-items: center;
@@ -453,7 +385,6 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-weight: 600;
     white-space: nowrap;
 }
-
 .dr-reason-row {
     display: flex;
     flex-wrap: wrap;
@@ -465,11 +396,9 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-size: 0.88rem;
     color: #E2E8F0;
 }
-
 .dr-reason-row:last-child {
     border-bottom: none;
 }
-
 .dr-banner {
     border-radius: 14px;
     padding: 0.9rem 1.15rem;
@@ -477,35 +406,29 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-size: 0.9rem;
     line-height: 1.45;
 }
-
 .dr-banner-success {
     background: #0B2E22;
     border: 1px solid rgba(52, 211, 153, 0.35);
     color: #A7F3D0;
 }
-
 .dr-banner-info {
     background: #1B2252;
     border: 1px solid rgba(91, 108, 255, 0.45);
     color: #D6DBFF;
 }
-
 .dr-banner-warning {
     background: #36270B;
     border: 1px solid rgba(255, 181, 71, 0.45);
     color: #FFD999;
 }
-
 .dr-banner-error {
     background: #5A0F1C;
     border: 1px solid rgba(225, 29, 72, 0.5);
     color: #FECDD3;
 }
-
 .dr-mobile-only {
     display: none;
 }
-
 @media (max-width: 767px) {
     .dr-mobile-only {
         display: flex;
@@ -513,12 +436,7 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
         gap: 10px;
         margin-bottom: 0.75rem;
     }
-    .dr-desktop-table-note {
-        font-size: 0.78rem;
-        color: #9AA4B5;
-    }
 }
-
 .dr-footer {
     margin-top: 2rem;
     padding-top: 1rem;
@@ -527,13 +445,12 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     font-size: 0.8rem;
     color: #9AA4B5;
 }
-</style>
-"""
+</style>"""
 
 
 def inject_theme_css() -> None:
-    """Inject global Neo-Fintech Stitch theme CSS and Google Fonts."""
-    st.markdown(GLOBAL_THEME_CSS, unsafe_allow_html=True)
+    """Inject global Neo-Fintech Stitch theme CSS cleanly via st.html (bypasses Markdown)."""
+    st.html(GLOBAL_THEME_CSS)
 
 
 def render_sidebar_supplier(settings: Optional[Settings]) -> None:
@@ -544,24 +461,18 @@ def render_sidebar_supplier(settings: Optional[Settings]) -> None:
     cls = html.escape(settings.supplier_classification)
     as_of = html.escape(settings.as_of_date.isoformat())
     with st.sidebar:
-        st.markdown(
-            f"""
-            <div style="margin-top: 1.5rem; background: #1A2030; border: 1px solid #232A3B; border-radius: 16px; padding: 0.9rem 1rem;">
-                <div style="font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #9AA4B5;">Active supplier</div>
-                <div style="font-size: 0.95rem; font-weight: 700; color: #F5F7FA; margin-top: 0.2rem;">{name}</div>
-                <div style="font-size: 0.8rem; color: #9AA4B5; margin-top: 0.15rem;">{cls} · As-of <span class="dr-mono">{as_of}</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
+        st.html(
+            f'<div style="margin-top:1.5rem;background:#1A2030;border:1px solid #232A3B;border-radius:16px;padding:0.9rem 1rem;">'
+            f'<div style="font-size:0.68rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#9AA4B5;">Active supplier</div>'
+            f'<div style="font-size:0.95rem;font-weight:700;color:#F5F7FA;margin-top:0.2rem;">{name}</div>'
+            f'<div style="font-size:0.8rem;color:#9AA4B5;margin-top:0.15rem;">{cls} · As-of <span class="dr-mono">{as_of}</span></div>'
+            f"</div>"
         )
 
 
 def render_footer() -> None:
     """Render mandatory global footer disclaimer."""
-    st.markdown(
-        f'<footer class="dr-footer">{html.escape(DISCLAIMER)}</footer>',
-        unsafe_allow_html=True,
-    )
+    st.html(f'<footer class="dr-footer">{html.escape(DISCLAIMER)}</footer>')
 
 
 def stage_pill_html(stage: int, label: str) -> str:

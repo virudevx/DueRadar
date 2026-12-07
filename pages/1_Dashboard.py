@@ -29,12 +29,11 @@ result: EngineResult | None = st.session_state.get("result")
 settings: Settings = st.session_state["settings"]
 
 if result is None or not result.buyers:
-    st.markdown(
+    st.html(
         banner_html(
             "No invoices loaded yet. Upload a CSV file or load the 18-invoice sample dataset to view your recovery ledger.",
             kind="info",
-        ),
-        unsafe_allow_html=True,
+        )
     )
     col1, col2 = st.columns(2, gap="medium")
     with col1:
@@ -50,14 +49,13 @@ if result is None or not result.buyers:
                     st.rerun()
                 summary = st.session_state.get("upload_summary") or {}
                 if summary.get("error"):
-                    st.markdown(banner_html(summary["error"], kind="error"), unsafe_allow_html=True)
+                    st.html(banner_html(summary["error"], kind="error"))
                 elif summary.get("rejected"):
-                    st.markdown(
+                    st.html(
                         banner_html(
                             f"{summary.get('imported', 0)} rows imported, {summary.get('rejected', 0)} rejected",
                             kind="warning",
-                        ),
-                        unsafe_allow_html=True,
+                        )
                     )
     with col2:
         with st.container(border=True):
@@ -77,15 +75,14 @@ if result is None or not result.buyers:
     st.stop()
 
 effective_rate_pct = settings.bank_rate * RATE_MULTIPLIER * 100.0
-st.markdown(
+st.html(
     status_chips_html(
         [
             (f"Supplier: {settings.supplier_name} ({settings.supplier_classification})", False),
             (f"As-of date {result.as_of_date.isoformat()}", False),
             (f"Bank rate {settings.bank_rate * 100:.2f}% (assumption)", False),
         ]
-    ),
-    unsafe_allow_html=True,
+    )
 )
 
 totals = result.totals
@@ -101,35 +98,29 @@ alert_dot = (
 )
 alert_card_cls = "dr-card-alert" if totals["exposed_buyers"] > 0 else "dr-card-dark"
 
-st.markdown(
-    f"""
-    <section class="dr-kpi-grid-dash">
-        <article class="dr-card-hero dr-kpi-span-2">
-            <div class="dr-kpi-label">Total outstanding (₹)</div>
-            <div class="dr-kpi-value">{html.escape(format_inr(totals["outstanding"]))}</div>
-            <div class="dr-kpi-sub">{totals["invoice_count"]} invoices across {totals["buyer_count"]} buyers</div>
-        </article>
-        <article class="dr-card-crimson">
-            <div class="dr-kpi-label">Overdue outstanding (₹)</div>
-            <div class="dr-kpi-value">{html.escape(format_inr(totals["overdue"]))}</div>
-            <div class="dr-kpi-sub">{overdue_pct:.0f}% past 45d due</div>
-        </article>
-        <article class="dr-card-dark">
-            <div class="dr-kpi-label">Statutory interest (₹)</div>
-            <div class="dr-kpi-value">{html.escape(format_inr(totals["interest"]))}</div>
-            <div class="dr-kpi-sub">accrued at 3 × bank rate ({effective_rate_pct:.2f}% p.a. assumption)</div>
-        </article>
-        <article class="{alert_card_cls}">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span class="dr-kpi-label">43B(h) buyers</span>
-                {alert_dot}
-            </div>
-            <div class="dr-kpi-value">{totals["exposed_buyers"]}</div>
-            <div class="dr-kpi-sub">Buyers with 43B(h) tax exposure at risk</div>
-        </article>
-    </section>
-    """,
-    unsafe_allow_html=True,
+st.html(
+    f'<section class="dr-kpi-grid-dash">'
+    f'<article class="dr-card-hero dr-kpi-span-2">'
+    f'<div class="dr-kpi-label">Total outstanding (₹)</div>'
+    f'<div class="dr-kpi-value">{html.escape(format_inr(totals["outstanding"]))}</div>'
+    f'<div class="dr-kpi-sub">{totals["invoice_count"]} invoices across {totals["buyer_count"]} buyers</div>'
+    f"</article>"
+    f'<article class="dr-card-crimson">'
+    f'<div class="dr-kpi-label">Overdue outstanding (₹)</div>'
+    f'<div class="dr-kpi-value">{html.escape(format_inr(totals["overdue"]))}</div>'
+    f'<div class="dr-kpi-sub">{overdue_pct:.0f}% past 45d due</div>'
+    f"</article>"
+    f'<article class="dr-card-dark">'
+    f'<div class="dr-kpi-label">Statutory interest (₹)</div>'
+    f'<div class="dr-kpi-value">{html.escape(format_inr(totals["interest"]))}</div>'
+    f'<div class="dr-kpi-sub">accrued at 3 × bank rate ({effective_rate_pct:.2f}% p.a. assumption)</div>'
+    f"</article>"
+    f'<article class="{alert_card_cls}">'
+    f'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
+    f'<span class="dr-kpi-label">43B(h) buyers</span>{alert_dot}</div>'
+    f'<div class="dr-kpi-value">{totals["exposed_buyers"]}</div>'
+    f'<div class="dr-kpi-sub">Buyers with 43B(h) tax exposure at risk</div>'
+    f"</article></section>"
 )
 
 with st.expander("Engine assumptions & notices", expanded=False):
@@ -140,9 +131,8 @@ hdr_left, hdr_right = st.columns([3, 1])
 with hdr_left:
     st.subheader("Buyer recovery ledger (ranked by priority)")
 with hdr_right:
-    st.markdown(
-        '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.85rem;">Sorted by priority score desc</div>',
-        unsafe_allow_html=True,
+    st.html(
+        '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.85rem;">Sorted by priority score desc</div>'
     )
 
 # Mobile stacked buyer cards (shown at <= 767px width via CSS)
@@ -151,20 +141,17 @@ for idx, b in enumerate(result.buyers, start=1):
     border_style = "rgba(225,29,72,0.45)" if b.highest_stage >= 4 else "#232A3B"
     exp_word = "Yes" if b.exposure_active else "No"
     mobile_cards_html.append(
-        f"""
-        <div style="background:#131824;border:1px solid {border_style};border-radius:16px;padding:1rem;display:flex;flex-direction:column;gap:8px;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                <span style="font-weight:700;font-size:0.95rem;color:#F5F7FA;">#{idx} {html.escape(b.buyer_name)}</span>
-                {stage_pill_html(b.highest_stage, b.highest_stage_label)}
-            </div>
-            <div style="font-size:1.25rem;font-weight:800;color:#F5F7FA;font-variant-numeric:tabular-nums;">{html.escape(format_inr(b.outstanding))}</div>
-            <div style="font-size:0.8rem;color:#9AA4B5;">{b.oldest_overdue_days}d overdue · Interest {html.escape(format_inr(b.interest_total))} · 43B(h) {exp_word}</div>
-            <div style="font-size:0.82rem;color:#E2E8F0;">{html.escape(b.action_title)}</div>
-        </div>
-        """
+        f'<div style="background:#131824;border:1px solid {border_style};border-radius:16px;padding:1rem;display:flex;flex-direction:column;gap:8px;">'
+        f'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">'
+        f'<span style="font-weight:700;font-size:0.95rem;color:#F5F7FA;">#{idx} {html.escape(b.buyer_name)}</span>'
+        f"{stage_pill_html(b.highest_stage, b.highest_stage_label)}</div>"
+        f'<div style="font-size:1.25rem;font-weight:800;color:#F5F7FA;font-variant-numeric:tabular-nums;">{html.escape(format_inr(b.outstanding))}</div>'
+        f'<div style="font-size:0.8rem;color:#9AA4B5;">{b.oldest_overdue_days}d overdue · Interest {html.escape(format_inr(b.interest_total))} · 43B(h) {exp_word}</div>'
+        f'<div style="font-size:0.82rem;color:#E2E8F0;">{html.escape(b.action_title)}</div>'
+        f"</div>"
     )
 mobile_cards_html.append("</div>")
-st.markdown("".join(mobile_cards_html), unsafe_allow_html=True)
+st.html("".join(mobile_cards_html))
 
 ledger_rows = [
     {
@@ -222,9 +209,8 @@ with st.container(border=True):
     with c_title:
         st.subheader("Outstanding principal by buyer (₹)")
     with c_sub:
-        st.markdown(
-            '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.65rem;">Highest exposure highlighted</div>',
-            unsafe_allow_html=True,
+        st.html(
+            '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.65rem;">Highest exposure highlighted</div>'
         )
 
     max_outstanding = max((b.outstanding for b in result.buyers), default=0.0)

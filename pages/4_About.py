@@ -17,48 +17,39 @@ from engine.constants import (
 from services.ui import banner_html, render_footer, stage_pill_html
 
 st.title("About DuesRadar")
-st.markdown(
+st.html(
     '<p style="color:#9AA4B5;font-size:1rem;max-width:52rem;margin-top:-0.35rem;">'
     "DuesRadar is a deterministic delayed-payment recovery copilot for Indian micro and small suppliers. "
     "Every calculation, priority score, action recommendation, and draft notice is driven by auditable rules."
-    "</p>",
-    unsafe_allow_html=True,
+    "</p>"
 )
 
-st.markdown(
-    f"""
-    <section class="dr-kpi-grid-4">
-        <article class="dr-card-periwinkle">
-            <div style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#111111;opacity:0.85;">Payment window</div>
-            <div style="margin-top:0.5rem;">
-                <div style="font-size:2.4rem;font-weight:800;line-height:1;color:#111111;">{DAYS_STATUTORY} days</div>
-                <div style="font-size:0.84rem;margin-top:0.45rem;color:#111111;">Statutory payment window (Sections 15/16 MSMED Act 2006)</div>
-            </div>
-        </article>
-        <article class="dr-card-hero">
-            <div class="dr-kpi-label">Interest rate</div>
-            <div style="margin-top:0.5rem;">
-                <div class="dr-kpi-value" style="margin:0;">{RATE_MULTIPLIER}×</div>
-                <div class="dr-kpi-sub" style="margin-top:0.45rem;">RBI bank rate compound interest, monthly rests (Section 16)</div>
-            </div>
-        </article>
-        <article class="dr-card-dark">
-            <div class="dr-kpi-label">Resolution</div>
-            <div style="margin-top:0.5rem;">
-                <div class="dr-kpi-value" style="font-size:2.4rem;margin:0;">{MSEFC_DECISION_DAYS} days</div>
-                <div class="dr-kpi-sub" style="margin-top:0.45rem;">MSEFC decision timeline (Sections 18 &amp; 19)</div>
-            </div>
-        </article>
-        <article class="dr-card-crimson">
-            <div class="dr-kpi-label">Appeal rule</div>
-            <div style="margin-top:0.5rem;">
-                <div class="dr-kpi-value" style="font-size:2.4rem;margin:0;">{APPEAL_DEPOSIT_PCT}%</div>
-                <div class="dr-kpi-sub" style="margin-top:0.45rem;">Mandatory appeal deposit required from buyer</div>
-            </div>
-        </article>
-    </section>
-    """,
-    unsafe_allow_html=True,
+st.html(
+    f'<section class="dr-kpi-grid-4">'
+    f'<article class="dr-card-periwinkle">'
+    f'<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#111111;opacity:0.85;">Payment window</div>'
+    f'<div style="margin-top:0.5rem;">'
+    f'<div style="font-size:2.4rem;font-weight:800;line-height:1;color:#111111;">{DAYS_STATUTORY} days</div>'
+    f'<div style="font-size:0.84rem;margin-top:0.45rem;color:#111111;">Statutory payment window (Sections 15/16 MSMED Act 2006)</div>'
+    f"</div></article>"
+    f'<article class="dr-card-hero">'
+    f'<div class="dr-kpi-label">Interest rate</div>'
+    f'<div style="margin-top:0.5rem;">'
+    f'<div class="dr-kpi-value" style="margin:0;">{RATE_MULTIPLIER}×</div>'
+    f'<div class="dr-kpi-sub" style="margin-top:0.45rem;">RBI bank rate compound interest, monthly rests (Section 16)</div>'
+    f"</div></article>"
+    f'<article class="dr-card-dark">'
+    f'<div class="dr-kpi-label">Resolution</div>'
+    f'<div style="margin-top:0.5rem;">'
+    f'<div class="dr-kpi-value" style="font-size:2.4rem;margin:0;">{MSEFC_DECISION_DAYS} days</div>'
+    f'<div class="dr-kpi-sub" style="margin-top:0.45rem;">MSEFC decision timeline (Sections 18 &amp; 19)</div>'
+    f"</div></article>"
+    f'<article class="dr-card-crimson">'
+    f'<div class="dr-kpi-label">Appeal rule</div>'
+    f'<div style="margin-top:0.5rem;">'
+    f'<div class="dr-kpi-value" style="font-size:2.4rem;margin:0;">{APPEAL_DEPOSIT_PCT}%</div>'
+    f'<div class="dr-kpi-sub" style="margin-top:0.45rem;">Mandatory appeal deposit required from buyer</div>'
+    f"</div></article></section>"
 )
 
 with st.expander("1. Legal basis & statutory constants", expanded=True):
@@ -81,36 +72,31 @@ with st.expander("2. Calculation method & documented assumptions", expanded=True
 5. **Recommended-action rules:** Consolidates into one statement when `>= 3` invoices are at Stage `>= 2`; recommends MSEFC Samadhaan filing when Stage 4 and Udyam-registered (or `"Register on Udyam first"` otherwise); softens by one stage if the buyer made any payment within the last 30 days.
         """
     )
-    st.markdown(
-        f"""
-        <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:0.5rem;border-top:1px solid #232A3B;">
-            {stage_pill_html(0, "Not due (0 days)")}
-            {stage_pill_html(1, "Just due (1–15 days)")}
-            {stage_pill_html(2, "Overdue (16–45 days)")}
-            {stage_pill_html(3, "Seriously overdue (46–90 days)")}
-            {stage_pill_html(4, "Escalate (>= 91 days or unresponsive)")}
-        </div>
-        """,
-        unsafe_allow_html=True,
+    st.html(
+        f'<div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:0.5rem;border-top:1px solid #232A3B;">'
+        f'{stage_pill_html(0, "Not due (0 days)")}'
+        f'{stage_pill_html(1, "Just due (1–15 days)")}'
+        f'{stage_pill_html(2, "Overdue (16–45 days)")}'
+        f'{stage_pill_html(3, "Seriously overdue (46–90 days)")}'
+        f'{stage_pill_html(4, "Escalate (>= 91 days or unresponsive)")}'
+        f"</div>"
     )
 
-st.markdown(
+st.html(
     banner_html(
         "Uploaded invoice CSV files, contact details, and payment updates live only in your browser session memory. "
         "Nothing is written to disk, stored in a database, or transmitted to third-party servers.",
         kind="info",
         title="3. Data handling & privacy",
-    ),
-    unsafe_allow_html=True,
+    )
 )
 
-st.markdown(
+st.html(
     banner_html(
         DISCLAIMER,
         kind="warning",
         title="4. Disclaimer",
-    ),
-    unsafe_allow_html=True,
+    )
 )
 
 render_footer()
