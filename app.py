@@ -1,41 +1,228 @@
-"""DuesRadar — Streamlit multipage application entry point."""
+"""DuesRadar — Streamlit multipage entry point, state sync, and CSV upload home."""
 
+from datetime import date
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
 import streamlit as st
 
-DISCLAIMER = (
-    "DuesRadar provides calculations and drafts for information only. "
-    "It is not legal or tax advice. Verify figures with a chartered accountant before filing."
+from engine.constants import DISCLAIMER, RATE_MULTIPLIER
+from engine.models import EngineResult, Invoice, Settings
+from engine.pipeline import run_all
+from services.loader import (
+    SAMPLE_CSV_PATH,
+    apply_csv_to_state,
+    load_sample_csv,
+    load_sample_profile,
 )
+
+DEFAULT_DEMO_AS_OF = date(2026, 12, 8)
+
+
+def _default_settings(profile: dict[str, Any]) -> Settings:
+    """Build default Settings from profile JSON."""
+    return Settings(
+        as_of_date=DEFAULT_DEMO_AS_OF,
+        supplier_name=profile.get("supplier_name", "Patil Precision Works"),
+        supplier_classification=profile.get("classification", "Small"),
+        supplier_is_trader=bool(profile.get("is_trader", False)),
+        udyam_registered=bool(profile.get("udyam_registered", True)),
+        udyam_no=profile.get("udyam_no"),
+    )
+
+
+@st.cache_data(show_spinner=False)
+def _cached_run_all(input_hash: str, invoices_json: str, settings_json: str) -> dict[str, Any]:
+    """Run deterministic engine pipeline, cached by SHA-256 of inputs."""
+    _ = input_hash
+    invoices = [Invoice.model_validate(item) for item in json.loads(invoices_json)]
+    settings = Settings.model_validate_json(settings_json)
+    return run_all(invoices, settings).model_dump()
+
+
+def init_and_sync_state() -> None:
+    """Initialize session state keys and recompute EngineResult if inputs changed."""
+    if "profile" not in st.session_state:
+        st.session_state["profile"] = load_sample_profile()
+    if "settings" not in st.session_state:
+        st.session_state["settings"] = _default_settings(st.session_state["profile"])
+    if "invoices" not in st.session_state:
+        st.session_state["invoices"] = []
+    if "result" not in st.session_state:
+        st.session_state["result"] = None
+
+    invoices: list[Invoice] = st.session_state["invoices"]
+    settings: Settings = st.session_state["settings"]
+
+    if not invoices:
+        st.session_state["result"] = None
+        st.session_state["_engine_hash"] = None
+        return
+
+    invoices_json = json.dumps([inv.model_dump(mode="json") for inv in invoices], sort_keys=True)
+    settings_json = settings.model_dump_json()
+    input_hash = hashlib.sha256((invoices_json + "|" + settings_json).encode("utf-8")).hexdigest()
+
+    if st.session_state.get("_engine_hash") != input_hash or st.session_state["result"] is None:
+        raw_result = _cached_run_all(input_hash, invoices_json, settings_json)
+        st.session_state["result"] = EngineResult.model_validate(raw_result)
+        st.session_state["_engine_hash"] = input_hash
+
+
+def load_sample_into_session() -> None:
+    """Load data/sample_invoices.csv via services.loader and sync state."""
+    invoices, rejections, summary = load_sample_csv()
+    st.session_state["invoices"] = invoices
+    st.session_state["upload_rejections"] = rejections
+    st.session_state["upload_summary"] = summary
+    st.session_state["data_source"] = "sample"
+    if invoices:
+        st.session_state["selected_buyer"] = None
+    init_and_sync_state()
+
+
+def handle_csv_bytes(file_bytes: bytes, source_name: str) -> None:
+    """Validate uploaded CSV bytes via services.loader and store in session."""
+    if apply_csv_to_state(st.session_state, file_bytes, source_name):
+        init_and_sync_state()
 
 
 def render_footer() -> None:
-    """Render the mandatory informational disclaimer on every page."""
+    """Render mandatory informational disclaimer on every page."""
     st.divider()
     st.caption(DISCLAIMER)
 
 
 def render_home() -> None:
-    """Render the Phase 0 landing view with upload/sample session flags."""
+    """Render the DuesRadar Home page for CSV upload or sample loading."""
     st.title("DuesRadar")
     st.write(
-        "Delayed-payment recovery copilot for Indian micro and small suppliers "
-        "under the MSMED Act and Section 43B(h)."
+        "Delayed-payment recovery copilot for Indian micro and small suppliers: "
+        "track 45-day MSMED Act due dates, compound Section 16 statutory interest, "
+        "Section 43B(h) buyer tax exposure, and MSEFC-ready notices."
     )
 
-    col1, col2 = st.columns(2)
-    with col1:
-        if st.button("Upload invoices CSV", type="primary", use_container_width=True):
-            st.session_state["entry_action"] = "upload_csv"
-            st.info("Upload invoices CSV selected (CSV loader wired in Phase 2/3).")
-    with col2:
-        if st.button("Load sample data", use_container_width=True):
-            st.session_state["entry_action"] = "load_sample"
-            st.info("Load sample data selected (sample dataset wired in Phase 2/3).")
+    settings: Settings = st.session_state["settings"]
+    st.caption(
+        f"Active supplier: **{settings.supplier_name}** ({settings.supplier_classification}) · "
+        f"As-of date: **{settings.as_of_date.isoformat()}** · "
+        f"RBI bank rate assumption: **{settings.bank_rate * 100:.2f}% p.a.** "
+        f"(Section 16 rate = **{settings.bank_rate * RATE_MULTIPLIER * 100:.2f}% p.a.**)"
+    )
+
+    col_upload, col_sample = st.columns(2)
+
+    with col_upload:
+        st.subheader("Upload invoices CSV")
+        uploaded = st.file_uploader(
+            "Choose a CSV file (max 2 MB, 2,000 rows)",
+            type=["csv"],
+            help=(
+                "Required columns: invoice_no, buyer_name, invoice_date, amount. "
+                "Optional: buyer_gstin, acceptance_date, written_agreement, "
+                "agreed_credit_days, paid_amount, payment_date."
+            ),
+        )
+        if uploaded is not None:
+            handle_csv_bytes(uploaded.getvalue(), uploaded.name)
+
+    with col_sample:
+        st.subheader("Try with sample dataset")
+        st.write(
+            "Load 18 realistic invoices across 6 buyers for Patil Precision Works "
+            "(Pune Udyam Small manufacturer)."
+        )
+        if st.button("Load sample data", type="primary", use_container_width=True):
+            load_sample_into_session()
+            st.switch_page("pages/1_Dashboard.py")
+
+    summary = st.session_state.get("upload_summary")
+    rejections = st.session_state.get("upload_rejections") or []
+    if summary is not None:
+        imported = summary.get("imported", 0)
+        rejected = summary.get("rejected", 0)
+        msg = f"{imported} rows imported, {rejected} rejected"
+        if summary.get("error"):
+            st.error(f"{msg} — {summary['error']}")
+        elif rejected > 0:
+            st.warning(msg)
+        else:
+            st.success(msg)
+
+        if rejections:
+            rej_df = pd.DataFrame(rejections)
+            st.dataframe(rej_df, use_container_width=True, hide_index=True)
+            st.download_button(
+                label="Download rejection list (CSV)",
+                data=rej_df.to_csv(index=False).encode("utf-8"),
+                file_name="duesradar_rejections.csv",
+                mime="text/csv",
+            )
+
+    result: EngineResult | None = st.session_state.get("result")
+    if result is not None and result.buyers:
+        st.divider()
+        st.success(
+            f"Loaded {result.totals['invoice_count']} valid invoices across "
+            f"{result.totals['buyer_count']} buyers."
+        )
+        if st.button("Open Dashboard", type="primary"):
+            st.switch_page("pages/1_Dashboard.py")
+
+    with st.expander("CSV format guide & sample template"):
+        st.markdown(
+            """
+- **Required columns:** `invoice_no`, `buyer_name`, `invoice_date`, `amount`
+- **Optional columns:** `buyer_gstin`, `acceptance_date`, `written_agreement` (`Y`/`N`), `agreed_credit_days`, `paid_amount`, `payment_date`
+- **Accepted dates:** `YYYY-MM-DD` or `DD/MM/YYYY`
+- **Limits:** max `2 MB`, max `2,000` rows; duplicate `invoice_no` for the same buyer is rejected.
+            """
+        )
+        if SAMPLE_CSV_PATH.exists():
+            st.download_button(
+                label="Download sample CSV template",
+                data=SAMPLE_CSV_PATH.read_bytes(),
+                file_name="sample_invoices.csv",
+                mime="text/csv",
+            )
 
     render_footer()
 
 
 st.set_page_config(page_title="DuesRadar", layout="wide")
+
+st.markdown(
+    """
+    <style>
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+    }
+    div[data-testid="stMetric"] {
+        background-color: #F4F7FA;
+        border: 1px solid #D5DEE8;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+    }
+    div[data-testid="stMetricValue"] {
+        font-size: clamp(1.2rem, 1.6vw, 1.55rem);
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    div[data-testid="stMetricLabel"] p {
+        font-size: 0.85rem;
+        white-space: normal;
+        line-height: 1.25;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+init_and_sync_state()
 
 pages = [
     st.Page(render_home, title="Home", default=True),

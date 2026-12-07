@@ -2,15 +2,22 @@
 
 import csv
 from datetime import date, datetime
+import hashlib
 import io
+import json
 import math
-from typing import Any, Optional
+from pathlib import Path
+from typing import Any, MutableMapping, Optional
 
 import pandas as pd
 from pydantic import ValidationError
 
 from engine.constants import MAX_FILE_MB, MAX_ROWS
 from engine.models import Invoice
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+SAMPLE_CSV_PATH = DATA_DIR / "sample_invoices.csv"
+SAMPLE_PROFILE_PATH = DATA_DIR / "sample_profile.json"
 
 REQUIRED_COLUMNS: tuple[str, ...] = (
     "invoice_no",
@@ -348,3 +355,43 @@ def load_csv(file_bytes: bytes) -> tuple[list[Invoice], list[dict[str, Any]], di
         rec for rec in df.to_dict(orient="records") if any(str(v).strip() for v in rec.values())
     ]
     return validate_rows(records, start_row_num=2)
+
+
+def load_sample_csv() -> tuple[list[Invoice], list[dict[str, Any]], dict[str, Any]]:
+    """Load and validate the bundled sample_invoices.csv dataset."""
+    return load_csv(SAMPLE_CSV_PATH.read_bytes())
+
+
+def load_sample_profile() -> dict[str, Any]:
+    """Load the bundled sample_profile.json metadata."""
+    if SAMPLE_PROFILE_PATH.exists():
+        return json.loads(SAMPLE_PROFILE_PATH.read_text(encoding="utf-8"))
+    return {
+        "supplier_name": "Patil Precision Works",
+        "classification": "Small",
+        "is_trader": False,
+        "udyam_registered": True,
+        "udyam_no": "UDYAM-MH-00-0000000",
+    }
+
+
+def apply_csv_to_state(
+    state: MutableMapping[str, Any],
+    file_bytes: bytes,
+    source_name: str,
+    force: bool = False,
+) -> bool:
+    """Validate CSV bytes and update state mapping; return True if new invoices loaded."""
+    digest = hashlib.sha256(file_bytes).hexdigest()
+    if not force and state.get("last_upload_digest") == digest:
+        return False
+    invoices, rejections, summary = load_csv(file_bytes)
+    state["last_upload_digest"] = digest
+    state["upload_rejections"] = rejections
+    state["upload_summary"] = summary
+    state["data_source"] = source_name
+    if invoices:
+        state["invoices"] = invoices
+        state["selected_buyer"] = None
+        return True
+    return False
