@@ -6,7 +6,10 @@ import streamlit as st
 
 from engine.constants import DEFAULT_BANK_RATE, RATE_MULTIPLIER
 from engine.models import Settings
+from services.state import init_and_sync_state
 from services.ui import render_footer
+
+init_and_sync_state()
 
 hdr_left, hdr_right = st.columns([3, 1], vertical_alignment="center")
 with hdr_left:
@@ -96,6 +99,7 @@ updated_settings = Settings(
 
 if updated_settings != current:
     st.session_state["settings"] = updated_settings
+    init_and_sync_state()
     st.rerun()
 
 if st.button("Reset to sample defaults"):
@@ -109,6 +113,7 @@ if st.button("Reset to sample defaults"):
         udyam_registered=bool(profile.get("udyam_registered", True)),
         udyam_no=profile.get("udyam_no", "UDYAM-MH-00-0000000"),
     )
+    init_and_sync_state()
     st.rerun()
 
 render_footer()

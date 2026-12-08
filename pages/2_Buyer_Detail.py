@@ -1,5 +1,6 @@
 """Buyer Detail page — Neo-Fintech KPIs, action card, schedules, Gmail/WhatsApp, and MSEFC summary."""
 
+import hashlib
 import html
 import math
 import re
@@ -25,6 +26,7 @@ from services.deep_links import (
     validate_email,
     validate_external_draft,
 )
+from services.state import init_and_sync_state
 from services.ui import (
     banner_html,
     format_styled_stage_cell,
@@ -35,6 +37,13 @@ from services.ui import (
 )
 
 SCHEDULES_PAGE_SIZE = 12
+
+
+def _buyer_widget_key(buyer_name: str, buyer_slug: str, dataset_nonce: int) -> str:
+    """Return a collision-free, dataset-scoped widget key prefix for a buyer."""
+    digest = hashlib.sha256(buyer_name.encode("utf-8")).hexdigest()[:6]
+    slug = buyer_slug or "buyer"
+    return f"{slug}_{digest}_d{dataset_nonce}"
 
 
 def _render_buyer_header_and_kpis(buyer: BuyerResult, as_of_iso: str) -> None:
@@ -68,7 +77,9 @@ def _render_buyer_header_and_kpis(buyer: BuyerResult, as_of_iso: str) -> None:
 
 def _render_recommended_action(buyer: BuyerResult) -> None:
     """Render the featured Recommended Next Action card with point-weight badges."""
-    action_cls = "dr-action-card" if (buyer.highest_stage >= 3 or buyer.exposure_active) else "dr-action-card-calm"
+    is_urgent = buyer.highest_stage >= 3 or buyer.exposure_active
+    action_cls = "dr-action-card" if is_urgent else "dr-action-card-calm"
+    eyebrow_color = "#FECDD3" if is_urgent else "#9AA4B5"
     reason_items_html: list[str] = []
     for reason in buyer.reasons:
         pill_match = re.search(r"\(([^)]*(?:pts|bonus)[^)]*)\)", reason, flags=re.IGNORECASE)
@@ -85,7 +96,7 @@ def _render_recommended_action(buyer: BuyerResult) -> None:
 
     st.html(
         f'<section class="{action_cls}">'
-        f'<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#FECDD3;">Recommended next action</div>'
+        f'<div style="font-size:0.72rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:{eyebrow_color};">Recommended next action</div>'
         f'<h3 style="margin:0.25rem 0 0.45rem 0;font-size:1.45rem;font-weight:800;color:#F5F7FA;">{html.escape(buyer.action_title)}</h3>'
         f'<p style="font-size:0.95rem;color:#E2E8F0;line-height:1.5;max-width:54rem;margin:0 0 1rem 0;">{html.escape(buyer.action_detail)}</p>'
         f'<div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:0.85rem;">'
@@ -220,43 +231,78 @@ def _render_interest_schedules(buyer: BuyerResult, settings: Settings, buyer_slu
                 st.write(f"- {reason}")
 
 
-def _render_mark_payment_form(buyer: BuyerResult, settings: Settings) -> None:
+def _render_mark_payment_form(
+    buyer: BuyerResult,
+    settings: Settings,
+    buyer_key: str,
+) -> None:
     """Render the Mark payment received form and update session invoices on submit."""
     st.subheader("Mark payment received")
     with st.container(border=True):
+        flash_payload = st.session_state.pop("payment_flash", None)
+        if isinstance(flash_payload, dict):
+            st.html(banner_html(flash_payload["msg"], kind=flash_payload.get("kind", "success")))
+        elif isinstance(flash_payload, str) and flash_payload:
+            st.html(banner_html(flash_payload, kind="success"))
+
         open_invoices = [ir for ir in buyer.invoices if ir.outstanding > 0]
         if not open_invoices:
             st.html(banner_html("All invoices for this buyer are already marked as paid.", kind="success"))
             return
 
         inv_map = {ir.invoice.invoice_no: ir for ir in open_invoices}
-        with st.form("mark_payment_form"):
-            c_inv, c_amt, c_dt = st.columns(3)
-            with c_inv:
-                sel_inv_no = st.selectbox("Invoice", options=list(inv_map.keys()))
-                chosen_ir = inv_map[sel_inv_no]
+        sel_inv_no = st.selectbox(
+            "Invoice",
+            options=list(inv_map.keys()),
+            key=f"pay_inv_{buyer_key}",
+        )
+        chosen_ir = inv_map[sel_inv_no]
+        inv_slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in sel_inv_no).strip("_")
+        inv_hash = hashlib.sha256(sel_inv_no.encode("utf-8")).hexdigest()[:6]
+
+        remaining_unpaid = round(max(0.0, chosen_ir.invoice.amount - chosen_ir.invoice.paid_amount), 2)
+        max_pay = float(chosen_ir.outstanding)
+        if chosen_ir.invoice.paid_amount > 0 and remaining_unpaid > 0:
+            max_pay = min(max_pay, remaining_unpaid)
+        min_pay = min(0.01, max_pay)
+        step_val = (
+            1000.0 if max_pay >= 1000.0 else (100.0 if max_pay >= 100.0 else (1.0 if max_pay >= 1.0 else 0.01))
+        )
+
+        inv_dt = chosen_ir.invoice.invoice_date
+        default_pay_dt = settings.as_of_date if inv_dt <= settings.as_of_date else inv_dt
+        date_kwargs: dict[str, object] = {
+            "label": "Payment date",
+            "value": default_pay_dt,
+            "min_value": inv_dt,
+            "key": f"pay_dt_{buyer_key}_{inv_slug}_{inv_hash}",
+        }
+        if inv_dt <= settings.as_of_date:
+            date_kwargs["max_value"] = settings.as_of_date
+
+        with st.form(f"mark_payment_form_{buyer_key}"):
+            c_amt, c_dt = st.columns(2)
             with c_amt:
                 pay_amount = st.number_input(
                     f"Payment received (₹) — bal {format_inr(chosen_ir.outstanding)}",
-                    min_value=0.01,
-                    max_value=float(chosen_ir.outstanding),
-                    value=float(chosen_ir.outstanding),
-                    step=1000.0,
+                    min_value=min_pay,
+                    max_value=max_pay,
+                    value=max_pay,
+                    step=step_val,
                     format="%.2f",
+                    key=f"pay_amt_{buyer_key}_{inv_slug}_{inv_hash}_{max_pay:.2f}",
                 )
             with c_dt:
-                pay_date = st.date_input(
-                    "Payment date",
-                    value=max(settings.as_of_date, chosen_ir.invoice.invoice_date),
-                    min_value=chosen_ir.invoice.invoice_date,
-                )
+                pay_date = st.date_input(**date_kwargs)  # type: ignore[arg-type]
             submitted = st.form_submit_button("Record payment", type="primary")
 
         if submitted:
+            applied_amt = 0.0
             updated_invoices: list[Invoice] = []
             for inv in st.session_state["invoices"]:
                 if inv.buyer_name == buyer.buyer_name and inv.invoice_no == sel_inv_no:
                     new_paid = min(inv.amount, round(inv.paid_amount + float(pay_amount), 2))
+                    applied_amt = round(new_paid - inv.paid_amount, 2)
                     updated_invoices.append(
                         inv.model_copy(
                             update={
@@ -268,7 +314,21 @@ def _render_mark_payment_form(buyer: BuyerResult, settings: Settings) -> None:
                 else:
                     updated_invoices.append(inv)
             st.session_state["invoices"] = updated_invoices
-            st.success(f"Recorded payment of {format_inr(pay_amount)} for {sel_inv_no} on {pay_date.isoformat()}.")
+            init_and_sync_state()
+            if pay_date > settings.as_of_date:
+                st.session_state["payment_flash"] = {
+                    "kind": "warning",
+                    "msg": (
+                        f"Scheduled payment of {format_inr(applied_amt)} for {sel_inv_no} on "
+                        f"{pay_date.isoformat()} (after As-of date {settings.as_of_date.isoformat()}). "
+                        "Outstanding updates once As-of date reaches the payment date."
+                    ),
+                }
+            else:
+                st.session_state["payment_flash"] = {
+                    "kind": "success",
+                    "msg": f"Recorded payment of {format_inr(applied_amt)} for {sel_inv_no} on {pay_date.isoformat()}.",
+                }
             st.rerun()
 
 
@@ -303,13 +363,14 @@ def _render_email_tab(
     settings: Settings,
     contact_entry: dict[str, str],
     buyer_slug: str,
+    buyer_key: str,
     email_subj_key: str,
     email_body_key: str,
 ) -> None:
     """Render the Email / Open in Gmail draft workflow."""
     with st.container(border=True):
         st.html('<span class="dr-paper-marker-ta"></span>')
-        email_input_key = f"buyer_email_input_{buyer_slug}"
+        email_input_key = f"buyer_email_input_{buyer_key}"
         if email_input_key not in st.session_state:
             st.session_state[email_input_key] = contact_entry.get("email", "")
 
@@ -326,7 +387,7 @@ def _render_email_tab(
         else:
             st.error(email_or_err)
 
-        if st.button("Regenerate draft", key=f"regen_email_{buyer_slug}"):
+        if st.button("Regenerate draft", key=f"regen_email_{buyer_key}"):
             st.session_state[email_subj_key] = reminder_subject(buyer, settings)
             st.session_state[email_body_key] = reminder_text(buyer, settings, "email")
             st.rerun()
@@ -345,7 +406,7 @@ def _render_email_tab(
             download_label="Download Email reminder (.txt)",
             download_bytes=f"Subject: {subject_val}\n\n{email_body_val}".encode("utf-8"),
             file_name=f"reminder_{buyer_slug}_email.txt",
-            download_key=f"dl_email_{buyer_slug}",
+            download_key=f"dl_email_{buyer_key}",
             subject_text=subject_val,
         )
 
@@ -369,7 +430,7 @@ def _render_email_tab(
 
         reviewed_email = st.checkbox(
             "I reviewed the recipient, amounts and dates.",
-            key=f"review_email_{buyer_slug}",
+            key=f"review_email_{buyer_key}",
         )
 
         if not email_errors and reviewed_email and gmail_url:
@@ -379,7 +440,10 @@ def _render_email_tab(
                 "Open in Gmail",
                 disabled=True,
                 width="stretch",
-                key=f"disabled_gmail_{buyer_slug}",
+                key=f"disabled_gmail_{buyer_key}",
+            )
+            st.caption(
+                "Enter a valid buyer email address, keep subject/body non-empty, and tick the confirmation box above to enable Open in Gmail."
             )
         st.caption("DuesRadar opens a prefilled Gmail draft. It does not send the email.")
 
@@ -399,6 +463,7 @@ def _render_whatsapp_tab(
     settings: Settings,
     contact_entry: dict[str, str],
     buyer_slug: str,
+    buyer_key: str,
     wa_body_key: str,
 ) -> None:
     """Render the WhatsApp / Open in WhatsApp draft workflow."""
@@ -418,11 +483,11 @@ def _render_whatsapp_tab(
                 "Country code",
                 options=list(cc_options.keys()),
                 index=0,
-                key=f"wa_cc_{buyer_slug}",
+                key=f"wa_cc_{buyer_key}",
             )
             selected_cc = cc_options[cc_label]
 
-        wa_input_key = f"buyer_wa_input_{buyer_slug}"
+        wa_input_key = f"buyer_wa_input_{buyer_key}"
         if wa_input_key not in st.session_state:
             st.session_state[wa_input_key] = contact_entry.get("whatsapp", "")
 
@@ -434,9 +499,9 @@ def _render_whatsapp_tab(
             )
 
         norm_wa = ""
-        if not raw_wa:
+        if not raw_wa.strip() and "\n" not in raw_wa and "\r" not in raw_wa:
             contact_entry["whatsapp"] = ""
-        elif raw_wa.strip() or "\n" in raw_wa or "\r" in raw_wa:
+        else:
             try:
                 norm_wa = normalise_whatsapp_number(raw_wa, country_code=selected_cc)
                 contact_entry["whatsapp"] = norm_wa
@@ -446,11 +511,11 @@ def _render_whatsapp_tab(
 
         c_regen, c_compact = st.columns(2)
         with c_regen:
-            if st.button("Regenerate message", key=f"regen_wa_{buyer_slug}", width="stretch"):
+            if st.button("Regenerate message", key=f"regen_wa_{buyer_key}", width="stretch"):
                 st.session_state[wa_body_key] = reminder_text(buyer, settings, "whatsapp")
                 st.rerun()
         with c_compact:
-            if st.button("Use compact summary (<900 chars)", key=f"compact_wa_{buyer_slug}", width="stretch"):
+            if st.button("Use compact summary (<900 chars)", key=f"compact_wa_{buyer_key}", width="stretch"):
                 st.session_state[wa_body_key] = compact_whatsapp_reminder(buyer, settings)
                 st.rerun()
 
@@ -476,7 +541,7 @@ def _render_whatsapp_tab(
             download_label="Download WhatsApp reminder (.txt)",
             download_bytes=wa_body_val.encode("utf-8"),
             file_name=f"reminder_{buyer_slug}_whatsapp.txt",
-            download_key=f"dl_wa_{buyer_slug}",
+            download_key=f"dl_wa_{buyer_key}",
         )
 
         wa_errors = validate_external_draft(
@@ -489,7 +554,7 @@ def _render_whatsapp_tab(
 
         reviewed_wa = st.checkbox(
             "I reviewed the buyer's number, amounts and dates.",
-            key=f"review_wa_{buyer_slug}",
+            key=f"review_wa_{buyer_key}",
         )
 
         if not wa_errors and norm_wa and reviewed_wa:
@@ -500,7 +565,10 @@ def _render_whatsapp_tab(
                 "Open in WhatsApp",
                 disabled=True,
                 width="stretch",
-                key=f"disabled_wa_{buyer_slug}",
+                key=f"disabled_wa_{buyer_key}",
+            )
+            st.caption(
+                "Enter a valid buyer WhatsApp number, keep the draft under 900 chars, and tick the confirmation box above to enable Open in WhatsApp."
             )
         st.caption("DuesRadar opens a prefilled WhatsApp message. It does not send it.")
 
@@ -515,10 +583,10 @@ def _render_whatsapp_tab(
             )
 
 
-def _render_msefc_summary(buyer: BuyerResult, settings: Settings, buyer_slug: str) -> None:
+def _render_msefc_summary(buyer: BuyerResult, settings: Settings, buyer_slug: str, buyer_key: str) -> None:
     """Render the Warm Paper MSEFC case summary generator and .md download."""
     st.subheader("MSEFC case summary")
-    summary_state_key = f"show_msefc_summary_{buyer_slug}"
+    summary_state_key = f"show_msefc_summary_{buyer_key}"
     b_gen, b_dl = st.columns([1, 1])
     with b_gen:
         if st.button("Generate MSEFC case summary", type="primary", width="stretch"):
@@ -538,6 +606,8 @@ def _render_msefc_summary(buyer: BuyerResult, settings: Settings, buyer_slug: st
             st.html('<span class="dr-paper-marker"></span>')
             st.markdown(summary_md)
 
+
+init_and_sync_state()
 
 hdr_left, hdr_right = st.columns([2, 1], vertical_alignment="center")
 with hdr_left:
@@ -573,13 +643,15 @@ with hdr_right:
 st.session_state["selected_buyer"] = chosen_name
 
 buyer: BuyerResult = next(b for b in result.buyers if b.buyer_name == chosen_name)
-safe_buyer_slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in buyer.buyer_name).strip("_")
+safe_buyer_slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in buyer.buyer_name).strip("_") or "buyer"
+dataset_nonce = int(st.session_state.get("dataset_nonce", 0))
+buyer_key = _buyer_widget_key(buyer.buyer_name, safe_buyer_slug, dataset_nonce)
 
 _render_buyer_header_and_kpis(buyer, result.as_of_date.isoformat())
 _render_recommended_action(buyer)
 _render_invoices_table(buyer)
-_render_interest_schedules(buyer, settings, safe_buyer_slug)
-_render_mark_payment_form(buyer, settings)
+_render_interest_schedules(buyer, settings, buyer_key)
+_render_mark_payment_form(buyer, settings, buyer_key)
 
 st.subheader("Send the reminder")
 buyer_contacts = st.session_state.setdefault("buyer_contacts", {})
@@ -593,10 +665,10 @@ if not contact_entry.get("whatsapp") and buyer.buyer_whatsapp:
     contact_entry["whatsapp"] = buyer.buyer_whatsapp
 
 engine_sig = st.session_state.get("_engine_hash") or "init"
-draft_sig_key = f"draft_sig_{safe_buyer_slug}"
-email_subj_key = f"email_subj_{safe_buyer_slug}"
-email_body_key = f"email_body_{safe_buyer_slug}"
-wa_body_key = f"wa_body_{safe_buyer_slug}"
+draft_sig_key = f"draft_sig_{buyer_key}"
+email_subj_key = f"email_subj_{buyer_key}"
+email_body_key = f"email_body_{buyer_key}"
+wa_body_key = f"wa_body_{buyer_key}"
 
 if st.session_state.get(draft_sig_key) != engine_sig:
     st.session_state[email_subj_key] = reminder_subject(buyer, settings)
@@ -606,9 +678,9 @@ if st.session_state.get(draft_sig_key) != engine_sig:
 
 tab_email, tab_wa = st.tabs(["Email", "WhatsApp"])
 with tab_email:
-    _render_email_tab(buyer, settings, contact_entry, safe_buyer_slug, email_subj_key, email_body_key)
+    _render_email_tab(buyer, settings, contact_entry, safe_buyer_slug, buyer_key, email_subj_key, email_body_key)
 with tab_wa:
-    _render_whatsapp_tab(buyer, settings, contact_entry, safe_buyer_slug, wa_body_key)
+    _render_whatsapp_tab(buyer, settings, contact_entry, safe_buyer_slug, buyer_key, wa_body_key)
 
-_render_msefc_summary(buyer, settings, safe_buyer_slug)
+_render_msefc_summary(buyer, settings, safe_buyer_slug, buyer_key)
 render_footer()

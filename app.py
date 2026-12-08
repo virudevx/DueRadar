@@ -1,23 +1,18 @@
 """DuesRadar — Streamlit multipage entry point, state sync, and CSV upload home."""
 
-from datetime import date
-import hashlib
-import json
-from typing import Any
-
 import pandas as pd
 import streamlit as st
 
 from engine.constants import RATE_MULTIPLIER, format_inr
-from engine.models import EngineResult, Invoice, Settings
-from engine.pipeline import run_all
-from services.loader import (
-    SAMPLE_CSV_PATH,
-    apply_csv_to_state,
-    load_sample_csv,
-    load_sample_profile,
-    rejections_to_safe_csv_bytes,
-    sync_buyer_contacts_from_invoices,
+from engine.models import EngineResult, Settings
+from services.loader import SAMPLE_CSV_PATH, rejections_to_safe_csv_bytes
+from services.state import (
+    DEFAULT_DEMO_AS_OF,
+    cached_run_all as _cached_run_all,
+    default_settings as _default_settings,
+    handle_csv_bytes,
+    init_and_sync_state,
+    load_sample_into_session,
 )
 from services.ui import (
     banner_html,
@@ -27,87 +22,14 @@ from services.ui import (
     status_chips_html,
 )
 
-DEFAULT_DEMO_AS_OF = date(2026, 12, 8)
-
-
-def _default_settings(profile: dict[str, Any]) -> Settings:
-    """Build default Settings from profile JSON."""
-    return Settings(
-        as_of_date=DEFAULT_DEMO_AS_OF,
-        supplier_name=profile.get("supplier_name", "Patil Precision Works"),
-        supplier_classification=profile.get("classification", "Small"),
-        supplier_is_trader=bool(profile.get("is_trader", False)),
-        udyam_registered=bool(profile.get("udyam_registered", True)),
-        udyam_no=profile.get("udyam_no"),
-    )
-
-
-@st.cache_data(show_spinner=False)
-def _cached_run_all(input_hash: str, invoices_json: str, settings_json: str) -> dict[str, Any]:
-    """Run deterministic engine pipeline, cached by SHA-256 of inputs."""
-    _ = input_hash
-    invoices = [Invoice.model_validate(item) for item in json.loads(invoices_json)]
-    settings = Settings.model_validate_json(settings_json)
-    return run_all(invoices, settings).model_dump()
-
-
-def init_and_sync_state() -> None:
-    """Initialize session state keys and recompute EngineResult if inputs changed."""
-    if "profile" not in st.session_state:
-        st.session_state["profile"] = load_sample_profile()
-    if "settings" not in st.session_state:
-        st.session_state["settings"] = _default_settings(st.session_state["profile"])
-    if "invoices" not in st.session_state:
-        st.session_state["invoices"] = []
-    if "result" not in st.session_state:
-        st.session_state["result"] = None
-    if "buyer_contacts" not in st.session_state:
-        st.session_state["buyer_contacts"] = {}
-
-    invoices: list[Invoice] = st.session_state["invoices"]
-    settings: Settings = st.session_state["settings"]
-
-    if not invoices:
-        st.session_state["result"] = None
-        st.session_state["_engine_hash"] = None
-        return
-
-    invoices_json = json.dumps([inv.model_dump(mode="json") for inv in invoices], sort_keys=True)
-    settings_json = settings.model_dump_json()
-    input_hash = hashlib.sha256((invoices_json + "|" + settings_json).encode("utf-8")).hexdigest()
-
-    if st.session_state.get("_engine_hash") != input_hash or st.session_state["result"] is None:
-        try:
-            raw_result = _cached_run_all(input_hash, invoices_json, settings_json)
-            st.session_state["result"] = EngineResult.model_validate(raw_result)
-            st.session_state["_engine_hash"] = input_hash
-        except Exception:
-            st.session_state["result"] = None
-            st.session_state["_engine_hash"] = None
-            st.session_state["engine_error"] = (
-                "Unable to evaluate the loaded invoices. Please check your data or reset to sample defaults."
-            )
-
-
-def load_sample_into_session() -> None:
-    """Load data/sample_invoices.csv via services.loader and sync state."""
-    with st.spinner("Loading sample dataset and computing statutory clocks..."):
-        invoices, rejections, summary = load_sample_csv()
-        st.session_state["invoices"] = invoices
-        st.session_state["upload_rejections"] = rejections
-        st.session_state["upload_summary"] = summary
-        st.session_state["data_source"] = "sample"
-        if invoices:
-            st.session_state["selected_buyer"] = None
-        sync_buyer_contacts_from_invoices(st.session_state, invoices)
-        init_and_sync_state()
-
-
-def handle_csv_bytes(file_bytes: bytes, source_name: str) -> None:
-    """Validate uploaded CSV bytes via services.loader and store in session."""
-    with st.spinner("Validating CSV and running recovery engine..."):
-        if apply_csv_to_state(st.session_state, file_bytes, source_name):
-            init_and_sync_state()
+__all__ = [
+    "DEFAULT_DEMO_AS_OF",
+    "_cached_run_all",
+    "_default_settings",
+    "handle_csv_bytes",
+    "init_and_sync_state",
+    "load_sample_into_session",
+]
 
 
 def render_home() -> None:
@@ -155,6 +77,7 @@ def render_home() -> None:
             uploaded = st.file_uploader(
                 "Choose a CSV file (max 2 MB, 2,000 rows)",
                 type=["csv"],
+                key=f"home_csv_uploader_{st.session_state.get('uploader_nonce', 0)}",
                 help=(
                     "Required columns: invoice_no, buyer_name, invoice_date, amount. "
                     "Optional: buyer_gstin, buyer_email, buyer_whatsapp, acceptance_date, "
@@ -162,7 +85,10 @@ def render_home() -> None:
                 ),
             )
             if uploaded is not None:
+                st.session_state["_home_uploader_had_file"] = True
                 handle_csv_bytes(uploaded.getvalue(), uploaded.name)
+            elif st.session_state.pop("_home_uploader_had_file", False):
+                st.session_state.pop("last_upload_digest", None)
 
     with col_sample:
         with st.container(border=True):

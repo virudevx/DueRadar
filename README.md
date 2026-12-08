@@ -66,7 +66,11 @@ All business rules live in pure Python functions under `engine/` with zero Strea
 7. Open **Settings** to change `As-of date`, `RBI Bank Rate (assumption)`, or Udyam profile and watch every number recalculate live.
 8. Check **About** for legal constants, assumptions, session-only privacy statement, and disclaimer.
 
-*(Screenshots / visual walkthrough can be captured from the deployed Streamlit Community Cloud app for demo slides.)*
+## Screenshots
+
+| Recovery Dashboard | Buyer Detail & Action Audit Trail |
+|---|---|
+| ![DuesRadar Recovery Dashboard](docs/dashboard.png) | ![DuesRadar Buyer Detail](docs/buyer_detail.png) |
 
 ## Project structure
 ```text
@@ -91,11 +95,13 @@ DueRadar/
 ├── services/
 │   ├── loader.py              # CSV cap/schema validator, formula-safe rejection export
 │   ├── deep_links.py          # Pure email/WhatsApp validation & URL encoding
+│   ├── state.py               # Shared session-state init, SHA-256 cache & dataset sync
 │   ├── ui.py                  # Neo-Fintech Stitch theme CSS, st.html cards & badges
 │   └── ai.py                  # Disabled optional AI stub (no network calls)
 ├── data/
 │   ├── sample_invoices.csv    # 18 realistic invoices across 6 Pune buyers
 │   └── sample_profile.json    # Sample supplier profile (Patil Precision Works)
+├── docs/                      # Compressed UI screenshots for documentation
 ├── tests/                     # Pytest unit, integration, security, and AppTest E2E
 ├── .streamlit/config.toml     # Neo-Fintech dark theme configuration
 ├── .github/workflows/ci.yml   # CI lint + pytest workflow on main
@@ -123,6 +129,7 @@ No environment variables or API keys are required to run DuesRadar. See [.env.ex
 ```bash
 pytest -v
 uvx ruff check .
+uvx ruff format --check .
 uvx pip-audit -r requirements.txt
 ```
 

@@ -478,6 +478,7 @@ def sync_buyer_contacts_from_invoices(
         if inv.buyer_whatsapp and not entry["whatsapp"]:
             entry["whatsapp"] = inv.buyer_whatsapp
     state["buyer_contacts"] = contacts
+    state["dataset_nonce"] = int(state.get("dataset_nonce", 0)) + 1
 
 
 def apply_csv_to_state(
@@ -494,10 +495,12 @@ def apply_csv_to_state(
     state["last_upload_digest"] = digest
     state["upload_rejections"] = rejections
     state["upload_summary"] = summary
-    state["data_source"] = source_name
     if invoices:
+        state["data_source"] = source_name
         state["invoices"] = invoices
         state["selected_buyer"] = None
         sync_buyer_contacts_from_invoices(state, invoices)
         return True
+    if not state.get("invoices"):
+        state["data_source"] = source_name
     return False

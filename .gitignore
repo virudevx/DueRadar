@@ -18,6 +18,9 @@ __pycache__/
 *.pyo
 *.pyd
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
 .coverage
 htmlcov/
 

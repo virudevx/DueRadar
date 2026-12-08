@@ -126,9 +126,13 @@ button[kind="primary"]:hover,
 button:disabled,
 [data-testid="stBaseButton-secondary"]:disabled {
     background-color: #1A2030 !important;
-    color: #667085 !important;
+    color: #8B95A7 !important;
     border-color: #232A3B !important;
-    opacity: 0.72 !important;
+    opacity: 0.78 !important;
+}
+button:disabled *,
+[data-testid="stBaseButton-secondary"]:disabled * {
+    color: #8B95A7 !important;
 }
 [data-testid="stTextInput"] input,
 [data-testid="stNumberInput"] input,
@@ -295,7 +299,7 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
 }
 .dr-card-hero .dr-kpi-value {
     color: #0A0D14;
-    font-size: clamp(1.75rem, 2.5vw, 2.5rem);
+    font-size: clamp(1.45rem, 2.05vw, 2.15rem);
     font-weight: 800;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
@@ -440,6 +444,12 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     display: none;
 }
 @media (max-width: 767px) {
+    [data-testid="stMainBlockContainer"],
+    .block-container {
+        padding-top: 4.5rem !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }
     .dr-mobile-only {
         display: flex;
         flex-direction: column;

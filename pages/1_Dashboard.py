@@ -9,11 +9,8 @@ import streamlit as st
 
 from engine.constants import RATE_MULTIPLIER, format_inr
 from engine.models import EngineResult, Settings
-from services.loader import (
-    apply_csv_to_state,
-    load_sample_csv,
-    sync_buyer_contacts_from_invoices,
-)
+from services.loader import apply_csv_to_state, rejections_to_safe_csv_bytes
+from services.state import init_and_sync_state, load_sample_into_session
 from services.ui import (
     banner_html,
     format_styled_exposure_cell,
@@ -26,6 +23,7 @@ from services.ui import (
 MOBILE_PAGE_SIZE = 15
 CHART_MAX_BUYERS = 15
 
+init_and_sync_state()
 st.title("Recovery Dashboard")
 
 result: EngineResult | None = st.session_state.get("result")
@@ -44,13 +42,17 @@ if result is None or not result.buyers:
             uploaded = st.file_uploader(
                 "Upload invoices CSV",
                 type=["csv"],
-                key="dashboard_uploader",
+                key=f"dashboard_uploader_{st.session_state.get('uploader_nonce', 0)}",
             )
             if uploaded is not None:
                 with st.spinner("Validating CSV and running recovery engine..."):
                     loaded = apply_csv_to_state(st.session_state, uploaded.getvalue(), uploaded.name)
-                if loaded:
-                    st.rerun()
+                    if loaded:
+                        init_and_sync_state()
+                        summary = st.session_state.get("upload_summary") or {}
+                        if summary.get("rejected") or summary.get("warnings"):
+                            st.session_state["dashboard_upload_flash"] = True
+                        st.rerun()
                 summary = st.session_state.get("upload_summary") or {}
                 if summary.get("error"):
                     st.html(banner_html(summary["error"], kind="error"))
@@ -66,18 +68,30 @@ if result is None or not result.buyers:
             st.markdown("**Try with sample dataset**")
             st.caption("18 realistic invoices across 6 buyers for Patil Precision Works")
             if st.button("Load sample data →", type="primary", width="stretch"):
-                with st.spinner("Loading sample dataset..."):
-                    invoices, rejections, summary = load_sample_csv()
-                st.session_state["invoices"] = invoices
-                st.session_state["upload_rejections"] = rejections
-                st.session_state["upload_summary"] = summary
-                st.session_state["data_source"] = "sample"
-                st.session_state["selected_buyer"] = None
-                sync_buyer_contacts_from_invoices(st.session_state, invoices)
+                load_sample_into_session()
                 st.rerun()
 
     render_footer()
     st.stop()
+
+if st.session_state.pop("dashboard_upload_flash", False):
+    upload_summary = st.session_state.get("upload_summary") or {}
+    rejections = st.session_state.get("upload_rejections") or []
+    imported = upload_summary.get("imported", 0)
+    rejected = upload_summary.get("rejected", 0)
+    if rejected > 0:
+        st.html(banner_html(f"{imported} rows imported, {rejected} rejected", kind="warning"))
+    for warn in upload_summary.get("warnings") or []:
+        st.html(banner_html(warn, kind="warning"))
+    if rejections:
+        with st.expander(f"Rejected rows ({len(rejections)})", expanded=False):
+            st.dataframe(pd.DataFrame(rejections), width="stretch", hide_index=True)
+            st.download_button(
+                label="Download rejection list (CSV)",
+                data=rejections_to_safe_csv_bytes(rejections),
+                file_name="duesradar_rejections.csv",
+                mime="text/csv",
+            )
 
 effective_rate_pct = settings.bank_rate * RATE_MULTIPLIER * 100.0
 st.html(
@@ -252,11 +266,12 @@ with st.container(border=True):
     )
     bar_chart = (
         alt.Chart(chart_df)
-        .mark_bar(cornerRadiusTopLeft=10, cornerRadiusTopRight=10, size=48)
+        .mark_bar(cornerRadiusTopLeft=10, cornerRadiusTopRight=10)
         .encode(
             x=alt.X(
                 "Buyer:N",
                 sort="-y",
+                scale=alt.Scale(paddingInner=0.38, paddingOuter=0.22),
                 axis=alt.Axis(
                     labelColor="#9AA4B5",
                     labelAngle=-15,

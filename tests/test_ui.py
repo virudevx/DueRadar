@@ -14,7 +14,13 @@ from engine.documents import (
 )
 from engine.models import Invoice, Settings
 from engine.pipeline import run_all
-from services.loader import apply_csv_to_state, load_csv, load_sample_profile
+from services.deep_links import (
+    build_gmail_compose_url,
+    build_whatsapp_url,
+    normalise_whatsapp_number,
+    validate_external_draft,
+)
+from services.loader import apply_csv_to_state, load_csv, load_sample_profile, validate_rows
 from services.ui import (
     banner_html,
     exposure_pill_html,
@@ -167,3 +173,73 @@ def test_empty_state_pages_render_without_exceptions() -> None:
     at.switch_page("pages/2_Buyer_Detail.py").run()
     assert not at.exception
     assert any("No invoices loaded yet" in h.value for h in at.html)
+
+
+def test_loader_and_deep_link_additional_edge_cases() -> None:
+    import pytest
+
+    # Empty validate_rows and non-bytes load_csv
+    invs, rejs, _ = validate_rows([])
+    assert invs == []
+    assert rejs[0]["column"] == "file"
+
+    invs_nb, rejs_nb, summary_nb = load_csv("not-bytes")  # type: ignore[arg-type]
+    assert invs_nb == []
+    assert "Invalid file payload" in summary_nb["error"]
+
+    # Row-level invalid booleans, credit days, payment date ordering, and GSTIN
+    csv_bad_rows = "\n".join(
+        [
+            "invoice_no,buyer_name,invoice_date,amount,written_agreement,agreed_credit_days,paid_amount,payment_date,buyer_gstin,buyer_unresponsive",
+            "E-1,Alpha,2026-09-01,10000,MAYBE,,0,,,",
+            "E-2,Alpha,2026-09-01,10000,Y,12.5,0,,,",
+            "E-3,Alpha,2026-09-01,10000,Y,-5,0,,,",
+            "E-4,Alpha,2026-09-01,10000,Y,30,5000,,27AABCA1234F1Z5,",
+            "E-5,Alpha,2026-09-10,10000,Y,30,5000,2026-09-05,27AABCA1234F1Z5,",
+            "E-6,Alpha,2026-09-01,10000,Y,30,0,,BADGSTIN,",
+            "E-7,Alpha,2026-09-01,10000,Y,30,0,,,MAYBE",
+        ]
+    ).encode("utf-8")
+    invs_bad, rejs_bad, _ = load_csv(csv_bad_rows)
+    assert invs_bad == []
+    assert [r["column"] for r in rejs_bad] == [
+        "written_agreement",
+        "agreed_credit_days",
+        "agreed_credit_days",
+        "payment_date",
+        "payment_date",
+        "buyer_gstin",
+        "buyer_unresponsive",
+    ]
+
+    # Deep links error paths & leading-zero Indian WhatsApp normalization
+    assert normalise_whatsapp_number("09876543210") == "919876543210"
+    with pytest.raises(ValueError):
+        normalise_whatsapp_number("9876543210\nBcc:evil")
+    with pytest.raises(ValueError):
+        build_gmail_compose_url("invalid-email", "Hi", "Body")
+    with pytest.raises(ValueError):
+        build_whatsapp_url("abc9876543210", "Hi")
+    assert validate_external_draft("sms", "9876543210", None, "Hi")
+
+
+def test_non_finite_format_inr_overflow_and_invalid_csv_preserves_data_source() -> None:
+    from engine.constants import format_inr
+    from engine.interest import compute_interest
+
+    assert format_inr(float("inf")) == "N/A"
+    assert format_inr(float("nan")) == "N/A"
+
+    # Extreme principal must not raise ValueError in format_inr or emit non-finite interest
+    interest_amt, _ = compute_interest(1e308, date(2024, 1, 1), date(2028, 1, 1), 0.065)
+    assert isinstance(format_inr(interest_amt), str)
+
+    valid_csv = b"invoice_no,buyer_name,invoice_date,amount\nINV-1,Alpha,2026-09-01,10000\n"
+    bad_csv = b"invoice_no,buyer_name\nINV-2,Beta\n"
+    state: dict = {}
+    assert apply_csv_to_state(state, valid_csv, "good.csv") is True
+    nonce_before = state["dataset_nonce"]
+    assert state["data_source"] == "good.csv"
+    assert apply_csv_to_state(state, bad_csv, "bad.csv") is False
+    assert state["data_source"] == "good.csv"
+    assert state["dataset_nonce"] == nonce_before

@@ -13,6 +13,7 @@ Convention documented for auditability:
 """
 
 from datetime import date, timedelta
+import math
 from typing import Any
 
 from engine.constants import MAX_INTEREST_MONTHS, PARTIAL_MONTH_DAYS, RATE_MULTIPLIER
@@ -47,6 +48,8 @@ def compute_interest(
         opening = balance
         period_interest = opening * monthly_rate
         closing = opening + period_interest
+        if not math.isfinite(closing):
+            break
         balance = closing
         schedule.append(
             {
@@ -68,19 +71,20 @@ def compute_interest(
         partial_factor = remaining_days / PARTIAL_MONTH_DAYS
         period_interest = opening * monthly_rate * partial_factor
         closing = opening + period_interest
-        balance = closing
-        schedule.append(
-            {
-                "period_start": p_start.isoformat(),
-                "period_end": p_end.isoformat(),
-                "days": remaining_days,
-                "period_type": "Partial month (simple)",
-                "opening": round(opening, 2),
-                "rate": round(monthly_rate * partial_factor, 6),
-                "interest": round(period_interest, 2),
-                "closing": round(closing, 2),
-            }
-        )
+        if math.isfinite(closing):
+            balance = closing
+            schedule.append(
+                {
+                    "period_start": p_start.isoformat(),
+                    "period_end": p_end.isoformat(),
+                    "days": remaining_days,
+                    "period_type": "Partial month (simple)",
+                    "opening": round(opening, 2),
+                    "rate": round(monthly_rate * partial_factor, 6),
+                    "interest": round(period_interest, 2),
+                    "closing": round(closing, 2),
+                }
+            )
 
     interest_total = round(balance - float(principal), 2)
     return interest_total, schedule

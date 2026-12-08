@@ -5,6 +5,8 @@ MSMED Act 2006, or Income-tax Act Section 43B(h) / Section 37 of the
 Income-tax Act, 2025) so every calculation is auditable.
 """
 
+import math
+
 # MSME Samadhaan portal, Section 15/16 MSMED Act 2006:
 # Maximum statutory payment window is 45 days from day of acceptance / deemed acceptance.
 DAYS_STATUTORY: int = 45
@@ -80,8 +82,11 @@ DISCLAIMER: str = (
 
 def format_inr(amount: float) -> str:
     """Format a numeric amount in Indian Rupee grouping (e.g. ₹1,00,000.00)."""
-    sign = "-" if amount < 0 else ""
-    value = abs(float(amount))
+    numeric = float(amount)
+    if not math.isfinite(numeric):
+        return "N/A"
+    sign = "-" if numeric < 0 else ""
+    value = abs(numeric)
     formatted = f"{value:.2f}"
     int_part, dec_part = formatted.split(".")
     if len(int_part) <= 3:
