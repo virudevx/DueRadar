@@ -49,6 +49,8 @@ def test_ui_helpers_escape_html_and_clamp_bounds() -> None:
 
     ring_low = priority_ring_card_html(-15.0)
     assert "0.0" in ring_low
+    assert "<svg" not in ring_low
+    assert "conic-gradient" in ring_low
     assert 'role="img"' in ring_low
     assert 'aria-label="Priority score 0.0 out of 100"' in ring_low
 

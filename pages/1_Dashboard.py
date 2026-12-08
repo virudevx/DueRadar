@@ -128,13 +128,11 @@ with st.expander("Engine assumptions & notices", expanded=False):
     for warning in result.warnings:
         st.write(f"- {warning}")
 
-hdr_left, hdr_right = st.columns([3, 1])
+hdr_left, hdr_right = st.columns([3, 1], vertical_alignment="center")
 with hdr_left:
     st.header("Buyer recovery ledger (ranked by priority)")
 with hdr_right:
-    st.html(
-        '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.85rem;">Sorted by priority score desc</div>'
-    )
+    st.html('<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;">Sorted by priority score desc</div>')
 
 # Mobile stacked buyer cards (paginated for large buyer lists)
 total_buyers = len(result.buyers)
@@ -224,12 +222,12 @@ with st.container(border=True):
             st.switch_page("pages/2_Buyer_Detail.py")
 
 with st.container(border=True):
-    c_title, c_sub = st.columns([3, 1])
+    c_title, c_sub = st.columns([3, 1], vertical_alignment="center")
     with c_title:
         st.header("Outstanding principal by buyer (₹)")
     with c_sub:
         st.html(
-            '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;padding-top:0.65rem;">Highest exposure highlighted</div>'
+            '<div style="text-align:right;color:#9AA4B5;font-size:0.78rem;">Highest exposure highlighted</div>'
         )
 
     chart_buyers = sorted(result.buyers, key=lambda b: -b.outstanding)[:CHART_MAX_BUYERS]

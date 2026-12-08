@@ -70,10 +70,11 @@ code, pre, .dr-mono {
     color: #0A0D14 !important;
     font-weight: 700 !important;
 }
+[data-testid="stMainBlockContainer"],
 .block-container {
     max-width: 1280px;
-    padding-top: 1.5rem;
-    padding-bottom: 2.5rem;
+    padding-top: 5.25rem !important;
+    padding-bottom: 4rem !important;
 }
 h1, h2, h3, h4 {
     font-family: 'Manrope', sans-serif !important;
@@ -249,6 +250,11 @@ div[data-testid="stVerticalBlock"]:has(.dr-paper-marker-ta) [data-testid="stText
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
     margin: 0.75rem 0 1.25rem 0;
+}
+.dr-kpi-grid-dash > article,
+.dr-kpi-grid-4 > article,
+.dr-kpi-grid-4 > div {
+    height: 100%;
 }
 @media (max-width: 960px) {
     .dr-kpi-grid-dash,
@@ -511,20 +517,22 @@ def exposure_pill_html(active: bool, text: str = "") -> str:
 
 
 def priority_ring_card_html(score: float) -> str:
-    """Return Buyer Detail Priority Score KPI card with circular SVG progress ring."""
+    """Return Buyer Detail Priority Score KPI card with CSS conic-gradient progress ring."""
     clamped = max(0.0, min(100.0, float(score)))
-    circumference = 2.0 * 3.14159265 * 26.0
-    filled = circumference * (clamped / 100.0)
+    deg = clamped * 3.6
     ring_color = "#E11D48" if clamped >= 65 else ("#FFB547" if clamped >= 35 else "#C8F31D")
     return (
         f'<div class="dr-card-dark" style="flex-direction:row;align-items:center;justify-content:space-between;gap:12px;">'
         f'<div><div class="dr-kpi-label">Priority score (0–100)</div>'
         f'<div class="dr-kpi-value">{clamped:.1f}</div></div>'
-        f'<svg role="img" aria-label="Priority score {clamped:.1f} out of 100" viewBox="0 0 64 64" width="58" height="58" style="transform:rotate(-90deg);flex-shrink:0;">'
-        f'<circle cx="32" cy="32" r="26" fill="none" stroke="#202738" stroke-width="6"></circle>'
-        f'<circle cx="32" cy="32" r="26" fill="none" stroke="{ring_color}" stroke-width="6" '
-        f'stroke-dasharray="{filled:.1f} {circumference:.1f}" stroke-linecap="round"></circle>'
-        f"</svg></div>"
+        f'<div role="img" aria-label="Priority score {clamped:.1f} out of 100" '
+        f'style="width:58px;height:58px;border-radius:9999px;flex-shrink:0;'
+        f"background:conic-gradient({ring_color} {deg:.1f}deg, #202738 0deg);"
+        f'display:flex;align-items:center;justify-content:center;">'
+        f'<div style="width:44px;height:44px;border-radius:9999px;background:#131824;'
+        f"display:flex;align-items:center;justify-content:center;"
+        f'font-size:0.72rem;font-weight:700;color:#F5F7FA;">{clamped:.0f}%</div>'
+        f"</div></div>"
     )
 
 

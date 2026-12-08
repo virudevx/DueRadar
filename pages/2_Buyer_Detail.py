@@ -539,7 +539,7 @@ def _render_msefc_summary(buyer: BuyerResult, settings: Settings, buyer_slug: st
             st.markdown(summary_md)
 
 
-hdr_left, hdr_right = st.columns([2, 1])
+hdr_left, hdr_right = st.columns([2, 1], vertical_alignment="center")
 with hdr_left:
     st.title("Buyer Detail")
 
@@ -563,7 +563,6 @@ selected = st.session_state.get("selected_buyer")
 default_idx = buyer_names.index(selected) if selected in buyer_names else 0
 
 with hdr_right:
-    st.write("")
     chosen_name = st.selectbox(
         "Switch buyer",
         options=buyer_names,

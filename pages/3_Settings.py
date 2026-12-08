@@ -8,7 +8,7 @@ from engine.constants import DEFAULT_BANK_RATE, RATE_MULTIPLIER
 from engine.models import Settings
 from services.ui import render_footer
 
-hdr_left, hdr_right = st.columns([3, 1])
+hdr_left, hdr_right = st.columns([3, 1], vertical_alignment="center")
 with hdr_left:
     st.title("Settings & Supplier Profile")
     st.html(
@@ -18,7 +18,7 @@ with hdr_left:
     )
 with hdr_right:
     st.html(
-        '<div style="display:flex;justify-content:flex-end;padding-top:1.1rem;">'
+        '<div style="display:flex;justify-content:flex-end;">'
         '<span class="dr-pill" style="background:#243004;color:#E0FF66;border:1px solid rgba(200,243,29,0.4);padding:6px 14px;">'
         "✓ Recalculated live</span></div>"
     )
